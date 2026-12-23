@@ -177,8 +177,8 @@ const Face = (() => {
     const ease = (k, n, rate = 15) => { const a = v[k] || 0; return v[k] = a + (n - a) * (1 - Math.exp(-dt * rate)); };
     const U = B.r * .0105, alpha = cl(o * 2.5, 0, 1), appear = cl(o, 0, 1);
     /* 沒開鏡頭時，身體朝游標或手指的方向轉；兩秒沒動就回到輕輕晃動（與原模組相同） */
-    /* 臉出現之前的游標位置不算，出現後跟隨的速度慢慢加上來，身體才不會一出場就甩頭 */
-    const focus = t - ptr.move < 2 && ptr.move > shownAt, fr = 9 * (.25 + .75 * cl((t - shownAt) / 1.2, 0, 1)), mx = focus ? cl((ptr.x - B.x) / (B.r * 1.7)) : REDUCED ? 0 : sin(t * .9) * .07, my = focus ? cl((ptr.y - B.y) / (B.r * 1.7)) : 0;
+    /* 臉出現後先停在原本的方向一秒，之後才開始跟游標或手指，跟隨的速度慢慢加上來 */
+    const t0 = shownAt + 1, focus = t - ptr.move < 2 && ptr.move > t0, fr = 9 * (.25 + .75 * cl((t - t0) / 1.2, 0, 1)), mx = focus ? cl((ptr.x - B.x) / (B.r * 1.7)) : REDUCED ? 0 : sin(t * .9) * .07, my = focus ? cl((ptr.y - B.y) / (B.r * 1.7)) : 0;
     const roll = ease('r', live ? target.roll || 0 : REDUCED ? 0 : .027 * sin(t * 1.5));
     const yaw = .87 * Math.tanh(ease('yaw', live ? (target.yaw === undefined ? (target.gx || 0) * .55 : target.yaw) : running ? 0 : mx * .74, live ? 18 : fr) / .83);
     const pitch = .71 * Math.tanh(ease('pitch', live ? (target.pitch === undefined ? (target.gy || 0) * .45 : target.pitch) : running ? 0 : my * .68, live ? 18 : fr) / .82);
