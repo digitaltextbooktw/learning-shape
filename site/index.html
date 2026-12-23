@@ -94,7 +94,7 @@ main, .scene { position: fixed; inset: 0; }
     <span class="tab-pill" aria-hidden="true"></span>
     <button role="tab" id="t-carve" aria-controls="s-carve" data-tab="carve">雕刻</button>
     <button role="tab" id="t-find" aria-controls="s-find" data-tab="find">尋找</button>
-    <button role="tab" id="t-turn" aria-controls="s-turn" data-tab="turn">轉動</button>
+    <button role="tab" id="t-turn" aria-controls="s-turn" data-tab="turn">投影</button>
   </div>
   <button class="btn ghost" id="again" aria-label="重來" title="重來"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M8.49,21.29q-1.64-0.71-2.85-1.93T3.71,16.51T3,13H5q0,2.92 2.04,4.96T12,20t4.96-2.04Q19,15.93 19,13q0-2.93-2.04-4.96T12,6H11.85L13.4,7.55L12,9L8,5l4-4l1.4,1.45L11.85,4H12q1.88,0 3.51,0.71q1.64,0.71 2.85,1.93t1.93,2.85T21,13t-0.71,3.51t-1.93,2.85t-2.85,1.93T12,22T8.49,21.29Z"/></svg></button>
 </header>
@@ -444,7 +444,7 @@ const Face = (() => {
   function frame(dt) {
     const o = open.step(dt);
     if ((!on && o < .02) || !B) { if (vis) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); vis = false; } return; }
-    const d = Math.min(devicePixelRatio || 1, 2); if (W !== innerWidth || H !== innerHeight || D !== d) { W = innerWidth; H = innerHeight; D = d; cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
+    const d = Math.min(devicePixelRatio || 1, 2); const vw = cv.clientWidth || innerWidth, vh = cv.clientHeight || innerHeight; if (W !== vw || H !== vh || D !== d) { W = vw; H = vh; D = d; cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
     c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H); vis = true; c.lineCap = 'round';
     const t = sec(), L = Cam.live, live = !!L && t - L.seen < .38, running = !!L && L.running, target = L ? L.target : {}, reach = ptr.down || t - ptr.last < .28;
     const ease = (k, n, rate = 15) => { const a = v[k] || 0; return v[k] = a + (n - a) * (1 - Math.exp(-dt * rate)); };
@@ -522,7 +522,7 @@ const Carve = (() => {
     ['#D3DDE6', '#EFE6F0', '#E8EEF3', '#6E7D97', '#F3EEDC', '#8FDCE4', '#C79FF0', '#FFD3EA'],
   ];
   let stone = -1, W = 1, H = 1, scale = 1, cx = 0, cy = 0, R = rotI(), av = [0, 0], mode = null, state = 'find', cuts = 0, cutN = 0, touched = false, table, dirty = true, silR = null, lastMove = 0, spinAcc = 0, sp = 0, knife = null, ka = 0, kl = [0, 0, 0, 0], capI = 0, idle = 0, ptr = null, hov = null;
-  const reveal = new Spring(0, 34, 11), size = new Spring(0, 70, 11);
+  const reveal = new Spring(0, 34, 11), size = new Spring(0, 70, 11), lift = new Spring(0, 60, 14);
   /* 刀：跟著手指或游標，沒人動的時候自己示範一刀 */
   const blade = document.createElement('div'); blade.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .18s;will-change:transform';
   blade.innerHTML = '<svg width="64" height="64" viewBox="-14 -56 64 64" aria-hidden="true"><g transform="rotate(34)"><path d="M0 0 L8 -25 H-1.5 Z" fill="#fff" stroke="#1A1A1A" stroke-width="1.7" stroke-linejoin="round"/><rect x="-2.6" y="-52" width="11.6" height="28" rx="5.4" fill="#1A1A1A"/></g></svg>'; blade.firstChild.style.cssText = 'display:block;transform:translate(-14px,-56px)'; root.append(blade);
@@ -648,13 +648,15 @@ const Carve = (() => {
     resize(w, h) { W = w; H = h; scale = Math.min(w * .35, h * .265); cx = w / 2; cy = h * (w < 760 ? .47 : .45); alloc(); table.place(cx, cy + scale * 1.2, scale * 1.14); },
     lowerQuality() { if (quality > .55) { quality *= .8; alloc(); } },
     frame(dt, t) {
+      /* 完成後如果會碰到下面的鏡頭按鈕，就整顆往上移 */
+      lift.to = state === 'done' ? Math.min(0, H - 118 - scale * 1.15 - cy) : 0; const cyv = cy + lift.step(dt);
       const D = STONES[stone];
       if (state === 'find' && !mode) { if (!touched && !REDUCED) turn(.16 * dt * Math.cos(t * .6), 0); if (av[0] || av[1]) { turn(av[0] * dt, av[1] * dt); const f = Math.exp(-dt * 2.8); av = av.map((v) => Math.abs(v) < .01 ? 0 : v * f); } }
       if (mode === 'turn' && performance.now() - lastMove > 60) av = av.map((v) => v * .8);
       sp = lerp(sp, clamp(spinAcc / Math.max(dt, .004) / 2.4), damp(6, dt)); spinAcc = 0; size.step(dt); const rv = clamp(reveal.step(dt), 0, 1.06); if (!knife) ka = Math.max(0, ka - dt * 3.2);
       /* 還沒下過刀：示範從石頭外面劃過一角 */
       let bp = mode === 'knife' ? ptr : hov, bo = bp ? 1 : 0;
-      if (state === 'find' && !cuts && !mode && !hov) { idle += dt; if (idle > 1.1) { const ph = (idle - 1.1) % 3.4, k = REDUCED ? 1 : smooth(0, 1.25, ph), a = [-.12, 1.3], q = [lerp(a[0], 1.3, k), lerp(a[1], -.12, k)]; bo = (REDUCED ? 1 : smooth(0, .25, ph)) * (1 - (REDUCED ? 0 : smooth(1.9, 2.5, ph))); kl = [...a, ...q]; ka = .6 * bo; bp = { x: cx + q[0] * scale * size.x, y: cy - q[1] * scale * size.x }; } }
+      if (state === 'find' && !cuts && !mode && !hov) { idle += dt; if (idle > 1.1) { const ph = (idle - 1.1) % 3.4, k = REDUCED ? 1 : smooth(0, 1.25, ph), a = [-.12, 1.3], q = [lerp(a[0], 1.3, k), lerp(a[1], -.12, k)]; bo = (REDUCED ? 1 : smooth(0, .25, ph)) * (1 - (REDUCED ? 0 : smooth(1.9, 2.5, ph))); kl = [...a, ...q]; ka = .6 * bo; bp = { x: cx + q[0] * scale * size.x, y: cyv - q[1] * scale * size.x }; } }
       blade.style.opacity = bo; if (bp) blade.style.transform = `translate(${bp.x}px,${bp.y}px)`;
       if (state === 'done' && Math.abs(reveal.v) > 1e-4) dirty = true;
       if (dirty) {
@@ -664,7 +666,7 @@ const Carve = (() => {
       }
       /* 完成後，身體跟著頭轉 */
       const Hd = state === 'done' ? Face.headRot() : null, Rr = Hd ? rotMul(Hd, R) : R; if (Hd) { const key = Hd[2] + Hd[5] * 3 + Hd[1] * 7; if (key !== silS.k) { silS.k = key; silhouette(mesh, soft, Rr, silD); } }
-      const pal = new Float32Array(D.flatMap(hex)), bob = REDUCED || state !== 'done' ? 0 : Math.sin(t * 1.1) * .012, sc = scale * size.x, off = [cx - W / 2, H / 2 - cy + bob * scale], asp = [2 / W, 2 / H];
+      const pal = new Float32Array(D.flatMap(hex)), bob = REDUCED || state !== 'done' ? 0 : Math.sin(t * 1.1) * .012, sc = scale * size.x, off = [cx - W / 2, H / 2 - cyv + bob * scale], asp = [2 / W, 2 / H];
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, bw, bh); gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(mainP.p); let u = mainP.u; gl.uniformMatrix3fv(u.R, false, m3(Rr)); gl.uniform2fv(u.off, off); gl.uniform2fv(u.asp, asp); gl.uniform1f(u.sc, sc); gl.uniform3fv(u.pal, pal); gl.uniform1f(u.reveal, clamp(rv)); gl.uniform1f(u.spin, sp); gl.bindVertexArray(M.vao); gl.drawElements(gl.TRIANGLES, mesh.idx.length, gl.UNSIGNED_SHORT, 0);
       /* 切下來的塊：順著切面的方向滑開、翻轉、落下 */
@@ -672,10 +674,10 @@ const Carve = (() => {
         const o = [c.nv[0] * q * 1.1, c.nv[1] * q * 1.1 - 3.4 * q * q, c.nv[2] * q * .6 + q * .5], T = [0, 1, 2].map((k) => c.c[k] + o[k] - (A[k * 3] * c.c[0] + A[k * 3 + 1] * c.c[1] + A[k * 3 + 2] * c.c[2]));
         gl.useProgram(capP.p); u = capP.u; gl.uniformMatrix3fv(u.M, false, m3(rotMul(A, c.R))); gl.uniform3fv(u.T, T); gl.uniform2fv(u.off, off); gl.uniform2fv(u.asp, asp); gl.uniform1f(u.sc, sc); gl.uniform3fv(u.pal, pal); gl.uniform1f(u.reveal, 0); gl.uniform1f(u.spin, sp); gl.bindVertexArray(c.vao); gl.drawElements(gl.TRIANGLES, mesh.idx.length, gl.UNSIGNED_SHORT, 0); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texE); gl.generateMipmap(gl.TEXTURE_2D); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texA);
-      const d = bw / W, px = (x, y) => [(cx + x * sc) * d, (H - cy + y * sc) * d];
-      gl.useProgram(postP.p); u = postP.u; gl.uniform1i(u.A, 0); gl.uniform1i(u.E, 1); gl.uniform3fv(u.pal, pal); gl.uniform2f(u.res, bw, bh); gl.uniform2f(u.ctr, cx * d, (H - cy) * d); gl.uniform1f(u.sz, scale * d); gl.uniform1f(u.rad, scale * .3 * d); gl.uniform1f(u.glow, clamp(rv));
+      const d = bw / W, px = (x, y) => [(cx + x * sc) * d, (H - cyv + y * sc) * d];
+      gl.useProgram(postP.p); u = postP.u; gl.uniform1i(u.A, 0); gl.uniform1i(u.E, 1); gl.uniform3fv(u.pal, pal); gl.uniform2f(u.res, bw, bh); gl.uniform2f(u.ctr, cx * d, (H - cyv) * d); gl.uniform1f(u.sz, scale * d); gl.uniform1f(u.rad, scale * .3 * d); gl.uniform1f(u.glow, clamp(rv));
       gl.uniform4f(u.kn, ...px(kl[0], kl[1]), ...px(kl[2], kl[3])); gl.uniform1f(u.ka, state === 'find' ? ka * .9 : 0); gl.uniform1f(u.lw, d * 1.3); gl.bindVertexArray(E0); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
-      table.draw(); if (state === 'done') { const y0 = cy - bob * scale; for (let b = 0; b < 96; b++) { const a = (b + .5) / 96 * TAU; polyD[b * 2] = cx + Math.cos(a) * silD[b] * sc; polyD[b * 2 + 1] = y0 - Math.sin(a) * silD[b] * sc; }
+      table.draw(); if (state === 'done') { const y0 = cyv - bob * scale; for (let b = 0; b < 96; b++) { const a = (b + .5) / 96 * TAU; polyD[b * 2] = cx + Math.cos(a) * silD[b] * sc; polyD[b * 2 + 1] = y0 - Math.sin(a) * silD[b] * sc; }
         Face.place(cx, y0 - scale * .04, scale * .82, { poly: polyD, color: hex(D[5]).map((x) => lerp(x, 1, .4)), mode: 'grain', blur: scale * .06, ox: Hd[2] * .5 * sc, oy: -Hd[5] * .5 * sc, rollK: 1 }); }
     },
   };
@@ -766,7 +768,9 @@ const Find = (() => {
     for (const q of items) if (q.body) { const b = q.body, dx = b.position.x - p.X.x, dy = b.position.y - p.Y.x, l = Math.hypot(dx, dy) || 1, v = 26 + Math.random() * 14; b.frictionAir = .004; Body.setVelocity(b, { x: dx / l * v, y: dy / l * v }); Body.setAngularVelocity(b, (Math.random() - .5) * .2); }
     place(); p.Z.v += 1.2; setTimeout(() => state === 'done' && Face.show(), REDUCED ? 100 : 800);
   }
-  const place = () => { focus.X.to = W / 2; focus.Y.to = top / 2 + H / 2; focus.Z.to = Math.min(W, H) * .27 / focus.S.half; };
+  /* 完成後：依形狀實際的寬高，放在標題列和鏡頭按鈕之間的正中央，太長就縮小 */
+  const place = () => { const p = focus, R = p.R; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of p.S.rim) { const fx = x * p.flip, X = R[0] * fx + R[1] * y, Y = R[3] * fx + R[4] * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+    const lo = top + 8, hi = H - 118, z = Math.min(Math.min(W, H) * .27 / p.S.half, (hi - lo) * .84 / Math.max(1, y1 - y0), W * .56 / Math.max(1, x1 - x0)); p.Z.to = z; p.X.to = W / 2 - (x0 + x1) / 2 * z; p.Y.to = (lo + hi) / 2 - (y0 + y1) / 2 * z; };
 
   const piled = () => items.filter((p) => p.mode === 'pile' && p.body);
   const bodyAt = (x, y, pad = 0) => { const bs = piled().map((p) => p.body), h = Query.point(bs, { x, y })[0]; if (h || !pad) return h && h.item; let best = null, bd = pad; for (const b of bs) { const d = Math.hypot(b.position.x - x, b.position.y - y) - b.item.S.half * b.item.s * .8; if (d < bd) { bd = d; best = b.item; } } return best; };
@@ -831,7 +835,7 @@ const Find = (() => {
         let s = p.s * (1 + p.lift.x * .05) * Math.max(0, p.pop.x); if (p.shrink) { s = p.s * p.shrink.step(dt); if (Math.abs(p.shrink.x - 1) < .004 && Math.abs(p.shrink.v) < .05) p.shrink = null; }
         if (s > 0 && p.dx > -400 && p.dx < W + 400 && p.dy > -400 && p.dy < H + 400) draw(p, p.dx, p.dy, p.shrink ? 300 : 0, s, rotZ(lerp(p.pa, b.angle, k)), 0); }
       const p = focus; if (!p) { gl.bindVertexArray(null); return; }
-      p.X.step(dt); p.Y.step(dt); p.Z.step(dt);
+      if (state === 'done') place(); p.X.step(dt); p.Y.step(dt); p.Z.step(dt);
       if (!p.held) { /* 順著慣性翻，慢下來時落回最近的一面 */
         p.R = rotDrag(p.R, p.w[0] * dt, p.w[1] * dt); const e = Math.exp(-dt * 2.4); p.w[0] *= e; p.w[1] *= e; const sg = p.R[8] >= 0 ? 1 : -1, pull = 46 * (state === 'done' ? 1 : smooth(6, 1, Math.hypot(...p.w))); p.w[0] -= sg * p.R[2] * pull * dt; p.w[1] -= sg * p.R[5] * pull * dt; const g = Math.exp(-dt * 4 * smooth(6, 1, Math.hypot(...p.w))); p.w[0] *= g; p.w[1] *= g;
       }
@@ -935,7 +939,8 @@ const Turn = (() => {
     if (state === 'done') final(); else { wx.to = S[0]; wy.to = S[1]; ws.to = G.ext * Z; wt.to = TILT[0]; } G.o = o;
   }
   const scr = (x, y, z) => [W / 2 + (x - G.cx) * Z, H / 2 - (y * TILT[0] - z * TILT[1] - G.cy) * Z];
-  function final() { const q = Math.min(W, H) * .29 / eye.r; ws.to = q; wt.to = TILT[0]; wx.to = W / 2 - eye.cx * q; wy.to = H / 2 + eye.cy * q * TILT[0]; }
+  /* 完成後：影子放在標題列和鏡頭按鈕之間的正中央，太長就縮小 */
+  function final() { const lo = (W < 760 ? 118 : 76) + 8, hi = H - 118, q = Math.min(Math.min(W, H) * .29, (hi - lo) * .42) / eye.r; ws.to = q; wt.to = TILT[0]; wx.to = W / 2 - eye.cx * q; wy.to = (lo + hi) / 2 + eye.cy * q * TILT[0]; }
   /* 找影子裡最寬的地方放眼睛 */
   function measure() {
     const n = 64, d = new Uint8Array(n * n * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, fbs); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 4); gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -999,11 +1004,13 @@ const Scenes = { carve: Carve, find: Find, turn: Turn };
 const tabs = [...document.querySelectorAll('[data-tab]')], pill = $('.tab-pill'), pillX = new Spring(0, 260, 24), pillW = new Spring(88, 260, 24);
 let now = null, leaving = null, leaveAt = 0, clock = 0, prev = 0, slow = 0, seen = new Set();
 
+/* 版面一律用畫面實際排出來的大小。平板的網址列收合時視窗高度會變，只靠 resize 事件會漏掉 */
+const view = () => { const r = $('main').getBoundingClientRect(); return [Math.round(r.width) || innerWidth, Math.round(r.height) || innerHeight]; };
 function movePill(snap) { const b = tabs.find((x) => x.dataset.tab === now); pillX.to = b.offsetLeft; pillW.to = b.offsetWidth; if (snap) { pillX.set(pillX.to); pillW.set(pillW.to); } }
 function show(name) {
   if (name === now) return; const first = !now;
   if (now) { Scenes[now].root.classList.remove('on'); leaving = now; leaveAt = clock + .45; }
-  now = name; const s = Scenes[now]; s.resize(innerWidth, innerHeight); if (!seen.has(now)) { s.reset(); seen.add(now); }
+  now = name; const s = Scenes[now]; s.resize(...view()); if (!seen.has(now)) { s.reset(); seen.add(now); }
   Face.clear(); if (s.done) Face.show(); else Cam.stop(); s.root.classList.add('on'); if (leaving === now) leaving = null; slow = 0;
   tabs.forEach((b) => { const on = b.dataset.tab === now; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; }); movePill(first);
   history.replaceState(null, '', '#' + now);
@@ -1011,7 +1018,9 @@ function show(name) {
 tabs.forEach((b, i) => { b.onclick = () => show(b.dataset.tab); b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = tabs[(i + d + 3) % 3]; n.focus(); show(n.dataset.tab); } }; });
 $('#again').onclick = () => { Face.hide(); Scenes[now].reset(); };
 document.querySelectorAll('[data-act=ok]').forEach((b) => { b.onclick = () => Scenes[now].confirm(); });
-addEventListener('resize', () => { Scenes[now].resize(innerWidth, innerHeight); movePill(true); });
+let lastView = '';
+const refit = () => { const v = view(); if (!now || v.join() === lastView) return; lastView = v.join(); Scenes[now].resize(...v); movePill(true); };
+addEventListener('resize', refit); if (window.visualViewport) visualViewport.addEventListener('resize', refit); if (window.ResizeObserver) new ResizeObserver(refit).observe($('main'));
 
 const stats = { ms: [] };
 function loop(ts) {

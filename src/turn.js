@@ -83,7 +83,8 @@ const Turn = (() => {
     if (state === 'done') final(); else { wx.to = S[0]; wy.to = S[1]; ws.to = G.ext * Z; wt.to = TILT[0]; } G.o = o;
   }
   const scr = (x, y, z) => [W / 2 + (x - G.cx) * Z, H / 2 - (y * TILT[0] - z * TILT[1] - G.cy) * Z];
-  function final() { const q = Math.min(W, H) * .29 / eye.r; ws.to = q; wt.to = TILT[0]; wx.to = W / 2 - eye.cx * q; wy.to = H / 2 + eye.cy * q * TILT[0]; }
+  /* 完成後：影子放在標題列和鏡頭按鈕之間的正中央，太長就縮小 */
+  function final() { const lo = (W < 760 ? 118 : 76) + 8, hi = H - 118, q = Math.min(Math.min(W, H) * .29, (hi - lo) * .42) / eye.r; ws.to = q; wt.to = TILT[0]; wx.to = W / 2 - eye.cx * q; wy.to = (lo + hi) / 2 + eye.cy * q * TILT[0]; }
   /* 找影子裡最寬的地方放眼睛 */
   function measure() {
     const n = 64, d = new Uint8Array(n * n * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, fbs); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 4); gl.readPixels(0, 0, n, n, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.bindFramebuffer(gl.FRAMEBUFFER, null);

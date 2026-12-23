@@ -83,7 +83,9 @@ const Find = (() => {
     for (const q of items) if (q.body) { const b = q.body, dx = b.position.x - p.X.x, dy = b.position.y - p.Y.x, l = Math.hypot(dx, dy) || 1, v = 26 + Math.random() * 14; b.frictionAir = .004; Body.setVelocity(b, { x: dx / l * v, y: dy / l * v }); Body.setAngularVelocity(b, (Math.random() - .5) * .2); }
     place(); p.Z.v += 1.2; setTimeout(() => state === 'done' && Face.show(), REDUCED ? 100 : 800);
   }
-  const place = () => { focus.X.to = W / 2; focus.Y.to = top / 2 + H / 2; focus.Z.to = Math.min(W, H) * .27 / focus.S.half; };
+  /* 完成後：依形狀實際的寬高，放在標題列和鏡頭按鈕之間的正中央，太長就縮小 */
+  const place = () => { const p = focus, R = p.R; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, y] of p.S.rim) { const fx = x * p.flip, X = R[0] * fx + R[1] * y, Y = R[3] * fx + R[4] * y; x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+    const lo = top + 8, hi = H - 118, z = Math.min(Math.min(W, H) * .27 / p.S.half, (hi - lo) * .84 / Math.max(1, y1 - y0), W * .56 / Math.max(1, x1 - x0)); p.Z.to = z; p.X.to = W / 2 - (x0 + x1) / 2 * z; p.Y.to = (lo + hi) / 2 - (y0 + y1) / 2 * z; };
 
   const piled = () => items.filter((p) => p.mode === 'pile' && p.body);
   const bodyAt = (x, y, pad = 0) => { const bs = piled().map((p) => p.body), h = Query.point(bs, { x, y })[0]; if (h || !pad) return h && h.item; let best = null, bd = pad; for (const b of bs) { const d = Math.hypot(b.position.x - x, b.position.y - y) - b.item.S.half * b.item.s * .8; if (d < bd) { bd = d; best = b.item; } } return best; };
@@ -148,7 +150,7 @@ const Find = (() => {
         let s = p.s * (1 + p.lift.x * .05) * Math.max(0, p.pop.x); if (p.shrink) { s = p.s * p.shrink.step(dt); if (Math.abs(p.shrink.x - 1) < .004 && Math.abs(p.shrink.v) < .05) p.shrink = null; }
         if (s > 0 && p.dx > -400 && p.dx < W + 400 && p.dy > -400 && p.dy < H + 400) draw(p, p.dx, p.dy, p.shrink ? 300 : 0, s, rotZ(lerp(p.pa, b.angle, k)), 0); }
       const p = focus; if (!p) { gl.bindVertexArray(null); return; }
-      p.X.step(dt); p.Y.step(dt); p.Z.step(dt);
+      if (state === 'done') place(); p.X.step(dt); p.Y.step(dt); p.Z.step(dt);
       if (!p.held) { /* 順著慣性翻，慢下來時落回最近的一面 */
         p.R = rotDrag(p.R, p.w[0] * dt, p.w[1] * dt); const e = Math.exp(-dt * 2.4); p.w[0] *= e; p.w[1] *= e; const sg = p.R[8] >= 0 ? 1 : -1, pull = 46 * (state === 'done' ? 1 : smooth(6, 1, Math.hypot(...p.w))); p.w[0] -= sg * p.R[2] * pull * dt; p.w[1] -= sg * p.R[5] * pull * dt; const g = Math.exp(-dt * 4 * smooth(6, 1, Math.hypot(...p.w))); p.w[0] *= g; p.w[1] *= g;
       }

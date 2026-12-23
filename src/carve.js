@@ -10,7 +10,7 @@ const Carve = (() => {
     ['#D3DDE6', '#EFE6F0', '#E8EEF3', '#6E7D97', '#F3EEDC', '#8FDCE4', '#C79FF0', '#FFD3EA'],
   ];
   let stone = -1, W = 1, H = 1, scale = 1, cx = 0, cy = 0, R = rotI(), av = [0, 0], mode = null, state = 'find', cuts = 0, cutN = 0, touched = false, table, dirty = true, silR = null, lastMove = 0, spinAcc = 0, sp = 0, knife = null, ka = 0, kl = [0, 0, 0, 0], capI = 0, idle = 0, ptr = null, hov = null;
-  const reveal = new Spring(0, 34, 11), size = new Spring(0, 70, 11);
+  const reveal = new Spring(0, 34, 11), size = new Spring(0, 70, 11), lift = new Spring(0, 60, 14);
   /* 刀：跟著手指或游標，沒人動的時候自己示範一刀 */
   const blade = document.createElement('div'); blade.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .18s;will-change:transform';
   blade.innerHTML = '<svg width="64" height="64" viewBox="-14 -56 64 64" aria-hidden="true"><g transform="rotate(34)"><path d="M0 0 L8 -25 H-1.5 Z" fill="#fff" stroke="#1A1A1A" stroke-width="1.7" stroke-linejoin="round"/><rect x="-2.6" y="-52" width="11.6" height="28" rx="5.4" fill="#1A1A1A"/></g></svg>'; blade.firstChild.style.cssText = 'display:block;transform:translate(-14px,-56px)'; root.append(blade);
@@ -136,13 +136,15 @@ const Carve = (() => {
     resize(w, h) { W = w; H = h; scale = Math.min(w * .35, h * .265); cx = w / 2; cy = h * (w < 760 ? .47 : .45); alloc(); table.place(cx, cy + scale * 1.2, scale * 1.14); },
     lowerQuality() { if (quality > .55) { quality *= .8; alloc(); } },
     frame(dt, t) {
+      /* 完成後如果會碰到下面的鏡頭按鈕，就整顆往上移 */
+      lift.to = state === 'done' ? Math.min(0, H - 118 - scale * 1.15 - cy) : 0; const cyv = cy + lift.step(dt);
       const D = STONES[stone];
       if (state === 'find' && !mode) { if (!touched && !REDUCED) turn(.16 * dt * Math.cos(t * .6), 0); if (av[0] || av[1]) { turn(av[0] * dt, av[1] * dt); const f = Math.exp(-dt * 2.8); av = av.map((v) => Math.abs(v) < .01 ? 0 : v * f); } }
       if (mode === 'turn' && performance.now() - lastMove > 60) av = av.map((v) => v * .8);
       sp = lerp(sp, clamp(spinAcc / Math.max(dt, .004) / 2.4), damp(6, dt)); spinAcc = 0; size.step(dt); const rv = clamp(reveal.step(dt), 0, 1.06); if (!knife) ka = Math.max(0, ka - dt * 3.2);
       /* 還沒下過刀：示範從石頭外面劃過一角 */
       let bp = mode === 'knife' ? ptr : hov, bo = bp ? 1 : 0;
-      if (state === 'find' && !cuts && !mode && !hov) { idle += dt; if (idle > 1.1) { const ph = (idle - 1.1) % 3.4, k = REDUCED ? 1 : smooth(0, 1.25, ph), a = [-.12, 1.3], q = [lerp(a[0], 1.3, k), lerp(a[1], -.12, k)]; bo = (REDUCED ? 1 : smooth(0, .25, ph)) * (1 - (REDUCED ? 0 : smooth(1.9, 2.5, ph))); kl = [...a, ...q]; ka = .6 * bo; bp = { x: cx + q[0] * scale * size.x, y: cy - q[1] * scale * size.x }; } }
+      if (state === 'find' && !cuts && !mode && !hov) { idle += dt; if (idle > 1.1) { const ph = (idle - 1.1) % 3.4, k = REDUCED ? 1 : smooth(0, 1.25, ph), a = [-.12, 1.3], q = [lerp(a[0], 1.3, k), lerp(a[1], -.12, k)]; bo = (REDUCED ? 1 : smooth(0, .25, ph)) * (1 - (REDUCED ? 0 : smooth(1.9, 2.5, ph))); kl = [...a, ...q]; ka = .6 * bo; bp = { x: cx + q[0] * scale * size.x, y: cyv - q[1] * scale * size.x }; } }
       blade.style.opacity = bo; if (bp) blade.style.transform = `translate(${bp.x}px,${bp.y}px)`;
       if (state === 'done' && Math.abs(reveal.v) > 1e-4) dirty = true;
       if (dirty) {
@@ -152,7 +154,7 @@ const Carve = (() => {
       }
       /* 完成後，身體跟著頭轉 */
       const Hd = state === 'done' ? Face.headRot() : null, Rr = Hd ? rotMul(Hd, R) : R; if (Hd) { const key = Hd[2] + Hd[5] * 3 + Hd[1] * 7; if (key !== silS.k) { silS.k = key; silhouette(mesh, soft, Rr, silD); } }
-      const pal = new Float32Array(D.flatMap(hex)), bob = REDUCED || state !== 'done' ? 0 : Math.sin(t * 1.1) * .012, sc = scale * size.x, off = [cx - W / 2, H / 2 - cy + bob * scale], asp = [2 / W, 2 / H];
+      const pal = new Float32Array(D.flatMap(hex)), bob = REDUCED || state !== 'done' ? 0 : Math.sin(t * 1.1) * .012, sc = scale * size.x, off = [cx - W / 2, H / 2 - cyv + bob * scale], asp = [2 / W, 2 / H];
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, bw, bh); gl.enable(gl.DEPTH_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(mainP.p); let u = mainP.u; gl.uniformMatrix3fv(u.R, false, m3(Rr)); gl.uniform2fv(u.off, off); gl.uniform2fv(u.asp, asp); gl.uniform1f(u.sc, sc); gl.uniform3fv(u.pal, pal); gl.uniform1f(u.reveal, clamp(rv)); gl.uniform1f(u.spin, sp); gl.bindVertexArray(M.vao); gl.drawElements(gl.TRIANGLES, mesh.idx.length, gl.UNSIGNED_SHORT, 0);
       /* 切下來的塊：順著切面的方向滑開、翻轉、落下 */
@@ -160,10 +162,10 @@ const Carve = (() => {
         const o = [c.nv[0] * q * 1.1, c.nv[1] * q * 1.1 - 3.4 * q * q, c.nv[2] * q * .6 + q * .5], T = [0, 1, 2].map((k) => c.c[k] + o[k] - (A[k * 3] * c.c[0] + A[k * 3 + 1] * c.c[1] + A[k * 3 + 2] * c.c[2]));
         gl.useProgram(capP.p); u = capP.u; gl.uniformMatrix3fv(u.M, false, m3(rotMul(A, c.R))); gl.uniform3fv(u.T, T); gl.uniform2fv(u.off, off); gl.uniform2fv(u.asp, asp); gl.uniform1f(u.sc, sc); gl.uniform3fv(u.pal, pal); gl.uniform1f(u.reveal, 0); gl.uniform1f(u.spin, sp); gl.bindVertexArray(c.vao); gl.drawElements(gl.TRIANGLES, mesh.idx.length, gl.UNSIGNED_SHORT, 0); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.disable(gl.DEPTH_TEST); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texE); gl.generateMipmap(gl.TEXTURE_2D); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texA);
-      const d = bw / W, px = (x, y) => [(cx + x * sc) * d, (H - cy + y * sc) * d];
-      gl.useProgram(postP.p); u = postP.u; gl.uniform1i(u.A, 0); gl.uniform1i(u.E, 1); gl.uniform3fv(u.pal, pal); gl.uniform2f(u.res, bw, bh); gl.uniform2f(u.ctr, cx * d, (H - cy) * d); gl.uniform1f(u.sz, scale * d); gl.uniform1f(u.rad, scale * .3 * d); gl.uniform1f(u.glow, clamp(rv));
+      const d = bw / W, px = (x, y) => [(cx + x * sc) * d, (H - cyv + y * sc) * d];
+      gl.useProgram(postP.p); u = postP.u; gl.uniform1i(u.A, 0); gl.uniform1i(u.E, 1); gl.uniform3fv(u.pal, pal); gl.uniform2f(u.res, bw, bh); gl.uniform2f(u.ctr, cx * d, (H - cyv) * d); gl.uniform1f(u.sz, scale * d); gl.uniform1f(u.rad, scale * .3 * d); gl.uniform1f(u.glow, clamp(rv));
       gl.uniform4f(u.kn, ...px(kl[0], kl[1]), ...px(kl[2], kl[3])); gl.uniform1f(u.ka, state === 'find' ? ka * .9 : 0); gl.uniform1f(u.lw, d * 1.3); gl.bindVertexArray(E0); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
-      table.draw(); if (state === 'done') { const y0 = cy - bob * scale; for (let b = 0; b < 96; b++) { const a = (b + .5) / 96 * TAU; polyD[b * 2] = cx + Math.cos(a) * silD[b] * sc; polyD[b * 2 + 1] = y0 - Math.sin(a) * silD[b] * sc; }
+      table.draw(); if (state === 'done') { const y0 = cyv - bob * scale; for (let b = 0; b < 96; b++) { const a = (b + .5) / 96 * TAU; polyD[b * 2] = cx + Math.cos(a) * silD[b] * sc; polyD[b * 2 + 1] = y0 - Math.sin(a) * silD[b] * sc; }
         Face.place(cx, y0 - scale * .04, scale * .82, { poly: polyD, color: hex(D[5]).map((x) => lerp(x, 1, .4)), mode: 'grain', blur: scale * .06, ox: Hd[2] * .5 * sc, oy: -Hd[5] * .5 * sc, rollK: 1 }); }
     },
   };

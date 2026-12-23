@@ -171,7 +171,7 @@ const Face = (() => {
   function frame(dt) {
     const o = open.step(dt);
     if ((!on && o < .02) || !B) { if (vis) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); vis = false; } return; }
-    const d = Math.min(devicePixelRatio || 1, 2); if (W !== innerWidth || H !== innerHeight || D !== d) { W = innerWidth; H = innerHeight; D = d; cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
+    const d = Math.min(devicePixelRatio || 1, 2); const vw = cv.clientWidth || innerWidth, vh = cv.clientHeight || innerHeight; if (W !== vw || H !== vh || D !== d) { W = vw; H = vh; D = d; cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
     c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H); vis = true; c.lineCap = 'round';
     const t = sec(), L = Cam.live, live = !!L && t - L.seen < .38, running = !!L && L.running, target = L ? L.target : {}, reach = ptr.down || t - ptr.last < .28;
     const ease = (k, n, rate = 15) => { const a = v[k] || 0; return v[k] = a + (n - a) * (1 - Math.exp(-dt * rate)); };
