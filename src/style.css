@@ -15,13 +15,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: calc(20px + env(safe-area-inset-top)) 32px 0;
 }
 .top > * { pointer-events: auto; }
-.brand { display: flex; align-items: center; gap: 12px; justify-self: start; color: inherit; text-decoration: none; border-radius: 12px; transform-origin: 0 0; transition: transform .8s var(--ease); will-change: transform; }
+.brand { --k: 1; display: flex; align-items: center; gap: calc(12px * var(--k)); justify-self: start; color: inherit; text-decoration: none; border-radius: 12px; transform-origin: 0 0; transition: transform .8s var(--ease); }
+.brand svg { width: calc(34px * var(--k)); height: calc(34px * var(--k)); }
 .tab-pill { transition: opacity .3s; }
 .home .tab-pill { opacity: 0; }
 .home #again { opacity: 0; pointer-events: none; }
 .home .brand { cursor: default; }
 .brand svg { flex: none; }
-h1 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+h1 { margin: 0; font-size: calc(20px * var(--k, 1)); line-height: 1.3; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
 #again { justify-self: end; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
 #again svg { display: block; }
 #again:active svg { transform: rotate(-90deg); transition: transform .18s; }
@@ -70,7 +71,7 @@ main, .scene { position: fixed; inset: 0; }
 
 @media (max-width: 760px) {
   .top { grid-template-columns: 1fr auto; padding-inline: 16px; row-gap: 8px; }
-  h1 { font-size: 17px; }
+  h1 { font-size: calc(17px * var(--k, 1)); }
   .tabs { grid-row: 2; grid-column: 1 / -1; }
   .tabs button { flex: 1; }
   .btn { padding: 0 22px; }

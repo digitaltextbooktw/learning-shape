@@ -5,13 +5,18 @@ let now = null, leaving = null, leaveAt = 0, clock = 0, prev = 0, slow = 0, seen
 
 /* 版面一律用畫面實際排出來的大小。平板的網址列收合時視窗高度會變，只靠 resize 事件會漏掉 */
 const view = () => { const r = $('main').getBoundingClientRect(); return [Math.round(r.width) || innerWidth, Math.round(r.height) || innerHeight]; };
-/* 首頁：標題放大在正中央；進入分頁時縮回左上角。用同一個元素做位移和縮放 */
-const brand = $('.brand');
+/* 首頁：標題放大在正中央；進入分頁時縮回左上角。
+   停著的時候一律用真正的字級顯示（--k 是放大倍率），只有移動的那一下用縮放，字才不會糊 */
+const brand = $('.brand'); let brandT = 0;
 function placeBrand(snap) {
-  if (snap) brand.style.transition = 'none';
-  if (document.body.classList.contains('home')) { const [W, H] = view(), w = brand.offsetWidth, h = brand.offsetHeight, s = Math.min(2.4, (W - 48) / w); brand.style.transform = `translate(${W / 2 - w * s / 2 - brand.offsetLeft}px,${H * .47 - h * s / 2 - brand.offsetTop}px) scale(${s})`; }
-  else brand.style.transform = '';
-  if (snap) { brand.getBoundingClientRect(); brand.style.transition = ''; }
+  clearTimeout(brandT); const isHome = document.body.classList.contains('home'), st = brand.style;
+  st.transition = 'none'; st.setProperty('--k', 1); st.width = st.height = st.transform = '';
+  const [W, H] = view(), w = brand.offsetWidth, h = brand.offsetHeight, s = Math.min(2.4, (W - 48) / w), tx = W / 2 - w * s / 2 - brand.offsetLeft, ty = H * .47 - h * s / 2 - brand.offsetTop, scaled = `translate(${tx}px,${ty}px) scale(${s})`;
+  /* 放大後的實際字級：外框維持原本大小，版面不會被撐開 */
+  const big = () => { st.transition = 'none'; st.setProperty('--k', s); st.width = w + 'px'; st.height = h + 'px'; st.transform = `translate(${tx}px,${ty + (h * s - h) / 2}px)`; };
+  if (isHome) { if (snap) big(); else { brand.getBoundingClientRect(); st.transition = ''; st.transform = scaled; brandT = setTimeout(big, 830); } }
+  else if (snap) { brand.getBoundingClientRect(); st.transition = ''; }
+  else { st.transform = scaled; brand.getBoundingClientRect(); st.transition = ''; st.transform = ''; }
 }
 function home(snap) {
   if (now) Scenes[now].root.classList.remove('on'); now = null; leaving = null; Face.clear(); Cam.stop(); document.body.classList.add('home');
@@ -20,7 +25,7 @@ function home(snap) {
 brand.onclick = (e) => { e.preventDefault(); if (now) home(); };
 function movePill(snap) { const b = tabs.find((x) => x.dataset.tab === now); pillX.to = b.offsetLeft; pillW.to = b.offsetWidth; if (snap) { pillX.set(pillX.to); pillW.set(pillW.to); } }
 function show(name) {
-  if (name === now) return; const first = !now; document.body.classList.remove('home'); placeBrand();
+  if (name === now) return; const first = !now; { const was = document.body.classList.contains('home'); document.body.classList.remove('home'); placeBrand(!was); }
   if (now) { Scenes[now].root.classList.remove('on'); leaving = now; leaveAt = clock + .45; }
   now = name; const s = Scenes[now]; s.resize(...view()); if (!seen.has(now)) { s.reset(); seen.add(now); }
   Face.clear(); if (s.done) Face.show(); else Cam.stop(); s.root.classList.add('on'); if (leaving === now) leaving = null; slow = 0;
