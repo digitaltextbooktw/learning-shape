@@ -25,13 +25,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: calc(20px + env(safe-area-inset-top)) 32px 0;
 }
 .top > * { pointer-events: auto; }
-.brand { display: flex; align-items: center; gap: 12px; justify-self: start; color: inherit; text-decoration: none; border-radius: 12px; transform-origin: 0 0; transition: transform .8s var(--ease); will-change: transform; }
+.brand { --k: 1; display: flex; align-items: center; gap: calc(12px * var(--k)); justify-self: start; color: inherit; text-decoration: none; border-radius: 12px; transform-origin: 0 0; transition: transform .8s var(--ease); }
+.brand svg { width: calc(34px * var(--k)); height: calc(34px * var(--k)); }
 .tab-pill { transition: opacity .3s; }
 .home .tab-pill { opacity: 0; }
 .home #again { opacity: 0; pointer-events: none; }
 .home .brand { cursor: default; }
 .brand svg { flex: none; }
-h1 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
+h1 { margin: 0; font-size: calc(20px * var(--k, 1)); line-height: 1.3; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
 #again { justify-self: end; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }
 #again svg { display: block; }
 #again:active svg { transform: rotate(-90deg); transition: transform .18s; }
@@ -80,7 +81,7 @@ main, .scene { position: fixed; inset: 0; }
 
 @media (max-width: 760px) {
   .top { grid-template-columns: 1fr auto; padding-inline: 16px; row-gap: 8px; }
-  h1 { font-size: 17px; }
+  h1 { font-size: calc(17px * var(--k, 1)); }
   .tabs { grid-row: 2; grid-column: 1 / -1; }
   .tabs button { flex: 1; }
   .btn { padding: 0 22px; }
@@ -693,16 +694,16 @@ const Carve = (() => {
 const Find = (() => {
   const root = $('#s-find'), cv = $('canvas', root), gl = glOf(cv), dock = $('.dock', root);
   const { Engine, Bodies, Body, Composite, Constraint, Query } = Matter;
-  /* 八種造型的外框、主色與暗面色都取自數位化身；眼睛在外框座標的 (0, -12)，fs 是臉的大小（檸檬那顆比較扁，臉小一點） */
+  /* 八種造型的外框取自數位化身；顏色是平台八色，暗面色照數位化身的配法（同色相、深一點濃一點）；眼睛在外框座標的 (0, -12)，fs 是臉的大小（檸檬那顆比較扁，臉小一點） */
   const SHAPES = [
-    ['#04bce4', '#009fca', 1, 'M-84 59 Q-94 48 -86 15 L-69 -58 Q-65 -78 -41 -83 Q-12 -93 15 -90 Q43 -89 70 -48 Q89 -21 87 38 Q88 87 37 90 Q-52 94 -84 59Z'],
-    ['#ff79c2', '#ea5ca6', 1, 'M-99 -34 L-51 -81 L36 -82 L100 -35 L80 21 L45 66 L-24 78 L-86 48Z'],
-    ['#795fdb', '#624ac1', 1, 'M-91 -40 Q-87 -64 -48 -76 Q-12 -91 23 -82 C83 -69 104 -68 92 -28 L79 19 Q69 57 26 69 C-27 86 -45 95 -69 61 Q-103 13 -91 -40Z'],
-    ['#079965', '#007c55', 1, 'M-43 -80 C13 -106 76 -55 81 -1 C94 71 38 102 -24 84 C-63 75 -98 -7 -78 -45 Q-67 -71 -43 -80Z'],
-    ['#ff783b', '#ed5828', 1, 'M-42 -72 C-23 -104 34 -81 62 -62 Q104 -29 79 15 Q64 43 18 81 Q-8 101 -42 69 Q-112 9 -77 -27 Q-55 -50 -42 -72Z'],
-    ['#f8b800', '#e79b00', 1, 'M-95 -31 C-94 -63 -54 -81 5 -83 Q60 -91 77 -51 Q101 -1 91 30 Q71 80 2 84 C-69 89 -92 58 -95 -31Z'],
-    ['#895931', '#714525', 1, 'M-84 -18 C-84 -34 -59 -38 -49 -53 C-26 -90 -20 -99 22 -85 Q84 -69 83 -27 C82 45 49 80 -16 88 Q-52 97 -63 58 Q-84 6 -84 -18Z'],
-    ['#ecfc46', '#d2e42b', .73, 'M-96 -50 Q-64 -63 14 -65 Q83 -66 92 -56 Q108 7 73 46 Q51 75 15 60 L-48 32 Q-112 -1 -96 -50Z'],
+    ['#03C5E9', '#00A5CE', 1, 'M-84 59 Q-94 48 -86 15 L-69 -58 Q-65 -78 -41 -83 Q-12 -93 15 -90 Q43 -89 70 -48 Q89 -21 87 38 Q88 87 37 90 Q-52 94 -84 59Z'],
+    ['#FF87C7', '#EA66AB', 1, 'M-99 -34 L-51 -81 L36 -82 L100 -35 L80 21 L45 66 L-24 78 L-86 48Z'],
+    ['#7F6CDF', '#6853C4', 1, 'M-91 -40 Q-87 -64 -48 -76 Q-12 -91 23 -82 C83 -69 104 -68 92 -28 L79 19 Q69 57 26 69 C-27 86 -45 95 -69 61 Q-103 13 -91 -40Z'],
+    ['#00A36E', '#00855C', 1, 'M-43 -80 C13 -106 76 -55 81 -1 C94 71 38 102 -24 84 C-63 75 -98 -7 -78 -45 Q-67 -71 -43 -80Z'],
+    ['#FF854A', '#ED5F2C', 1, 'M-42 -72 C-23 -104 34 -81 62 -62 Q104 -29 79 15 Q64 43 18 81 Q-8 101 -42 69 Q-112 9 -77 -27 Q-55 -50 -42 -72Z'],
+    ['#F3C11B', '#E2A200', 1, 'M-95 -31 C-94 -63 -54 -81 5 -83 Q60 -91 77 -51 Q101 -1 91 30 Q71 80 2 84 C-69 89 -92 58 -95 -31Z'],
+    ['#93663C', '#7A5230', 1, 'M-84 -18 C-84 -34 -59 -38 -49 -53 C-26 -90 -20 -99 22 -85 Q84 -69 83 -27 C82 45 49 80 -16 88 Q-52 97 -63 58 Q-84 6 -84 -18Z'],
+    ['#F0FF62', '#D6E640', .73, 'M-96 -50 Q-64 -63 14 -65 Q83 -66 92 -56 Q108 7 73 46 Q51 75 15 60 L-48 32 Q-112 -1 -96 -50Z'],
   ].map(([color, shade, fs, d]) => {
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); const L = p.getTotalLength();
     const take = (n) => Array.from({ length: n }, (_, i) => { const q = p.getPointAtLength(L * i / n); return { x: q.x, y: q.y }; });
@@ -1013,13 +1014,18 @@ let now = null, leaving = null, leaveAt = 0, clock = 0, prev = 0, slow = 0, seen
 
 /* 版面一律用畫面實際排出來的大小。平板的網址列收合時視窗高度會變，只靠 resize 事件會漏掉 */
 const view = () => { const r = $('main').getBoundingClientRect(); return [Math.round(r.width) || innerWidth, Math.round(r.height) || innerHeight]; };
-/* 首頁：標題放大在正中央；進入分頁時縮回左上角。用同一個元素做位移和縮放 */
-const brand = $('.brand');
+/* 首頁：標題放大在正中央；進入分頁時縮回左上角。
+   停著的時候一律用真正的字級顯示（--k 是放大倍率），只有移動的那一下用縮放，字才不會糊 */
+const brand = $('.brand'); let brandT = 0;
 function placeBrand(snap) {
-  if (snap) brand.style.transition = 'none';
-  if (document.body.classList.contains('home')) { const [W, H] = view(), w = brand.offsetWidth, h = brand.offsetHeight, s = Math.min(2.4, (W - 48) / w); brand.style.transform = `translate(${W / 2 - w * s / 2 - brand.offsetLeft}px,${H * .47 - h * s / 2 - brand.offsetTop}px) scale(${s})`; }
-  else brand.style.transform = '';
-  if (snap) { brand.getBoundingClientRect(); brand.style.transition = ''; }
+  clearTimeout(brandT); const isHome = document.body.classList.contains('home'), st = brand.style;
+  st.transition = 'none'; st.setProperty('--k', 1); st.width = st.height = st.transform = '';
+  const [W, H] = view(), w = brand.offsetWidth, h = brand.offsetHeight, s = Math.min(2.4, (W - 48) / w), tx = W / 2 - w * s / 2 - brand.offsetLeft, ty = H * .47 - h * s / 2 - brand.offsetTop, scaled = `translate(${tx}px,${ty}px) scale(${s})`;
+  /* 放大後的實際字級：外框維持原本大小，版面不會被撐開 */
+  const big = () => { st.transition = 'none'; st.setProperty('--k', s); st.width = w + 'px'; st.height = h + 'px'; st.transform = `translate(${tx}px,${ty + (h * s - h) / 2}px)`; };
+  if (isHome) { if (snap) big(); else { brand.getBoundingClientRect(); st.transition = ''; st.transform = scaled; brandT = setTimeout(big, 830); } }
+  else if (snap) { brand.getBoundingClientRect(); st.transition = ''; }
+  else { st.transform = scaled; brand.getBoundingClientRect(); st.transition = ''; st.transform = ''; }
 }
 function home(snap) {
   if (now) Scenes[now].root.classList.remove('on'); now = null; leaving = null; Face.clear(); Cam.stop(); document.body.classList.add('home');
@@ -1028,7 +1034,7 @@ function home(snap) {
 brand.onclick = (e) => { e.preventDefault(); if (now) home(); };
 function movePill(snap) { const b = tabs.find((x) => x.dataset.tab === now); pillX.to = b.offsetLeft; pillW.to = b.offsetWidth; if (snap) { pillX.set(pillX.to); pillW.set(pillW.to); } }
 function show(name) {
-  if (name === now) return; const first = !now; document.body.classList.remove('home'); placeBrand();
+  if (name === now) return; const first = !now; { const was = document.body.classList.contains('home'); document.body.classList.remove('home'); placeBrand(!was); }
   if (now) { Scenes[now].root.classList.remove('on'); leaving = now; leaveAt = clock + .45; }
   now = name; const s = Scenes[now]; s.resize(...view()); if (!seen.has(now)) { s.reset(); seen.add(now); }
   Face.clear(); if (s.done) Face.show(); else Cam.stop(); s.root.classList.add('on'); if (leaving === now) leaving = null; slow = 0;
