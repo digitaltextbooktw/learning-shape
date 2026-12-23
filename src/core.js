@@ -49,18 +49,18 @@ function icosphere(sub) {
   return { n: P.length, dir, idx: new Uint16Array(F) };
 }
 /* 依半徑算平滑法線 */
-function normalsOf(mesh, r) {
-  const { n, dir, idx } = mesh, N = new Float32Array(n * 3);
-  const p = (i, k) => dir[i * 3 + k] * r[i];
-  for (let i = 0; i < idx.length; i += 3) {
-    const a = idx[i], b = idx[i + 1], c = idx[i + 2];
-    const ux = p(b, 0) - p(a, 0), uy = p(b, 1) - p(a, 1), uz = p(b, 2) - p(a, 2), vx = p(c, 0) - p(a, 0), vy = p(c, 1) - p(a, 1), vz = p(c, 2) - p(a, 2);
+/* 法線：normalsAcc 累加一段三角形，normalsEnd 收尾，分開是為了能分幾格算 */
+function normalsAcc(mesh, r, N, i0, i1) {
+  const { dir, idx } = mesh;
+  for (let i = i0; i < i1; i += 3) {
+    const a = idx[i], b = idx[i + 1], c = idx[i + 2], a3 = a * 3, b3 = b * 3, c3 = c * 3, ra = r[a], rb = r[b], rc = r[c];
+    const ax = dir[a3] * ra, ay = dir[a3 + 1] * ra, az = dir[a3 + 2] * ra, ux = dir[b3] * rb - ax, uy = dir[b3 + 1] * rb - ay, uz = dir[b3 + 2] * rb - az, vx = dir[c3] * rc - ax, vy = dir[c3 + 1] * rc - ay, vz = dir[c3 + 2] * rc - az;
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    for (const q of [a, b, c]) { N[q * 3] += x; N[q * 3 + 1] += y; N[q * 3 + 2] += z; }
+    N[a3] += x; N[a3 + 1] += y; N[a3 + 2] += z; N[b3] += x; N[b3 + 1] += y; N[b3 + 2] += z; N[c3] += x; N[c3 + 1] += y; N[c3 + 2] += z;
   }
-  for (let i = 0; i < n; i++) { const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; N[i * 3] /= l; N[i * 3 + 1] /= l; N[i * 3 + 2] /= l; }
-  return N;
 }
+function normalsEnd(N) { for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; } return N; }
+function normalsOf(mesh, r) { const N = new Float32Array(mesh.n * 3); normalsAcc(mesh, r, N, 0, mesh.idx.length); return normalsEnd(N); }
 const lump = (x, y, z, c, w) => Math.exp((x * c[0] + y * c[1] + z * c[2] - 1) / w);
 const unit = (x, y, z) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
 

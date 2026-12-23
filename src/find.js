@@ -138,7 +138,7 @@ const Find = (() => {
       const p = focus; if (!p) { gl.bindVertexArray(null); return; }
       if (state === 'done') place(); p.X.step(dt); p.Y.step(dt); p.Z.step(dt);
       if (!p.held) { /* 順著慣性翻，慢下來時落回最近的一面 */
-        p.R = rotDrag(p.R, p.w[0] * dt, p.w[1] * dt); const e = Math.exp(-dt * 2.4); p.w[0] *= e; p.w[1] *= e; const sg = p.R[8] >= 0 ? 1 : -1, pull = 46 * (state === 'done' ? 1 : smooth(6, 1, Math.hypot(...p.w))); p.w[0] -= sg * p.R[2] * pull * dt; p.w[1] -= sg * p.R[5] * pull * dt; const g = Math.exp(-dt * 4 * smooth(6, 1, Math.hypot(...p.w))); p.w[0] *= g; p.w[1] *= g;
+        p.R = rotDrag(p.R, p.w[0] * dt, p.w[1] * dt); const e = Math.exp(-dt * 2.4); p.w[0] *= e; p.w[1] *= e; const sg = p.R[8] >= 0 ? 1 : -1, pull = 46 * (state === 'done' ? 1 : smooth(6, 1, Math.hypot(...p.w))); p.w[0] -= sg * p.R[2] * pull * dt; p.w[1] -= sg * p.R[5] * pull * dt; const g = Math.exp(-dt * 4 * smooth(6, 1, Math.hypot(...p.w))); p.w[0] *= g; p.w[1] *= g; /* 確定後轉回正面：多一點阻尼，一次到位 */ if (state === 'done') { const h = Math.exp(-dt * 7); p.w[0] *= h; p.w[1] *= h; }
       }
       /* 離開桌面的高度，用一片平的影子表示 */
       const up = Math.max(0, p.Z.x / p.s - 1) * (state === 'done' ? 0 : 1); gl.clear(gl.DEPTH_BUFFER_BIT); if (up > .02) draw(p, p.X.x + up * 9, p.Y.x + up * 15, 0, p.Z.x, p.R, 1);

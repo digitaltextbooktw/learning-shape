@@ -9,7 +9,8 @@ const Carve = (() => {
     ['#F3F1F1', '#F3E1E4', '#F0E9EE', '#8C7A88', '#F8C6D0', '#D91A58', '#F7EDB4', '#FFE6EA'],
     ['#D3DDE6', '#EFE6F0', '#E8EEF3', '#6E7D97', '#F3EEDC', '#8FDCE4', '#C79FF0', '#FFD3EA'],
   ];
-  let stone = -1, W = 1, H = 1, scale = 1, cx = 0, cy = 0, R = rotI(), av = [0, 0], mode = null, state = 'find', cuts = 0, cutN = 0, touched = false, table, dirty = true, silR = null, lastMove = 0, spinAcc = 0, sp = 0, knife = null, ka = 0, kl = [0, 0, 0, 0], capI = 0, idle = 0, ptr = null, hov = null, planes = [];
+  let stone = -1, W = 1, H = 1, scale = 1, cx = 0, cy = 0, R = rotI(), av = [0, 0], mode = null, state = 'find', cuts = 0, cutN = 0, touched = false, table, dirty = true, silR = null, lastMove = 0, spinAcc = 0, sp = 0, knife = null, ka = 0, kl = [0, 0, 0, 0], capI = 0, idle = 0, ptr = null, hov = null, planes = [], jobs = [];
+  const jobMs = [];
   const reveal = new Spring(0, 34, 11), size = new Spring(0, 70, 11), lift = new Spring(0, 60, 14);
   /* 刀：跟著手指或游標，沒人動的時候自己示範一刀 */
   const blade = document.createElement('div'); blade.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .18s;will-change:transform';
@@ -82,7 +83,7 @@ const Carve = (() => {
     const faces = Array.from({ length: 15 }, (_, i) => { const y = 1 - (i + .5) / 15 * 2, q = Math.sqrt(1 - y * y), a = i * 2.39996 + stone; return [unit(Math.cos(a) * q + (r() - .5) * .5, y + (r() - .5) * .5, Math.sin(a) * q + (r() - .5) * .5), .93 + r() * .13]; });
     for (let i = 0, j = 0; i < mesh.n; i++, j += 3) { const x = mesh.dir[j], y = mesh.dir[j + 1], z = mesh.dir[j + 2]; let s = 0; for (const [f, h] of faces) s += Math.exp(17 * (x * f[0] + y * f[1] + z * f[2]) / h); outer[i] = 17 / Math.log(s) * 1.05; }
     blur(outer, 5); upload(4, outer); planes = []; const N = normalsOf(mesh, outer); upload(2, N); pn.set(N); upload(3, pn);
-    R = rotDrag(rotI(), .3, .12); av = [0, 0]; cuts = 0; cutN = 0; touched = false; knife = null; ka = 0; mode = null; idle = 0; state = 'find'; for (const c of caps) c.life = 9;
+    R = rotDrag(rotI(), .3, .12); av = [0, 0]; cuts = 0; cutN = 0; touched = false; knife = null; ka = 0; mode = null; idle = 0; jobs = []; state = 'find'; for (const c of caps) c.life = 9;
     rad.set(outer); tr.set(outer); ft.fill(0); cur.fill(0);
     dirty = true; reveal.set(0); size.set(REDUCED ? 1 : .55); size.to = 1; dock.classList.remove('on'); table && table.svg.classList.remove('off');
   }
@@ -139,18 +140,19 @@ const Carve = (() => {
   function confirm() {
     if (state !== 'find') return; state = 'done'; dock.classList.remove('on'); table.svg.classList.add('off'); av = [0, 0]; knife = null; mode = null; rad.set(tr); cur.set(ft);
     /* 保留削出來的形狀，只把稜線磨順 */
-    soft.set(tr); blur(soft, 5); upload(3, normalsOf(mesh, soft)); silhouette(mesh, soft, R, silD); dirty = true; reveal.to = 1; size.v += 1.6; setTimeout(() => state === 'done' && Face.show(), REDUCED ? 100 : 850);
+    /* 這些計算分到接下來幾格做，按下去的那一格才不會頓 */
+    soft.set(tr); jobs = [0, 1, 2, 3, 4].map(() => () => blur(soft, 1)); const NS = new Float32Array(mesh.n * 3), L = mesh.idx.length, q = Math.ceil(L / 9) * 3; for (let i = 0; i < L; i += q) jobs.push(() => normalsAcc(mesh, soft, NS, i, Math.min(L, i + q))); jobs.push(() => upload(3, normalsEnd(NS)), () => { silhouette(mesh, soft, R, silD); silS.k = null; dirty = true; reveal.to = 1; size.v += 1.6; }); setTimeout(() => state === 'done' && Face.show(), REDUCED ? 100 : 850);
   }
   const m3 = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
   return {
     root, reset: build, confirm, get done() { return state === 'done'; },
-    debug: { get R() { return R; }, get cuts() { return cuts; } },
+    debug: { jobMs, get R() { return R; }, get cuts() { return cuts; } },
     resize(w, h) { W = w; H = h; scale = Math.min(w * .35, h * .265); cx = w / 2; cy = h * (w < 760 ? .47 : .45); alloc(); table.place(cx, cy + scale * 1.2, scale * 1.14); },
     lowerQuality() { if (quality > .55) { quality *= .8; alloc(); } },
     frame(dt, t) {
       /* 完成後如果會碰到下面的鏡頭按鈕，就整顆往上移 */
       lift.to = state === 'done' ? Math.min(0, H - 118 - scale * 1.15 - cy) : 0; const cyv = cy + lift.step(dt);
-      const D = STONES[stone];
+      const D = STONES[stone]; if (jobs.length) { const t0 = performance.now(); jobs.shift()(); jobMs.push(+(performance.now() - t0).toFixed(1)); }
       if (state === 'find' && !mode) { if (!touched && !REDUCED) turn(.16 * dt * Math.cos(t * .6), 0); if (av[0] || av[1]) { turn(av[0] * dt, av[1] * dt); const f = Math.exp(-dt * 2.8); av = av.map((v) => Math.abs(v) < .01 ? 0 : v * f); } }
       if (mode === 'turn' && performance.now() - lastMove > 60) av = av.map((v) => v * .8);
       sp = lerp(sp, clamp(spinAcc / Math.max(dt, .004) / 2.4), damp(6, dt)); spinAcc = 0; size.step(dt); const rv = clamp(reveal.step(dt), 0, 1.06); if (!knife) ka = Math.max(0, ka - dt * 3.2);
