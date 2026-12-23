@@ -303,11 +303,11 @@ const Face = (() => {
   const cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.id = 'face'; cv.setAttribute('aria-hidden', 'true'); $('main').insertBefore(cv, $('#cam'));
   const { PI, sin, cos, abs, min, max } = Math, INK = '#1A1A1A', cl = (n, a = -1, b = 1) => max(a, min(b, n));
   const ramp = (x, a, b) => { const u = max(0, min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
-  const open = new Spring(0, 200, 21), fit = new Spring(0, 120, 20), keep = new Spring(1, 120, 20), head = { yaw: 0, pitch: 0, roll: 0 }, arms = [{ lift: 0, angle: 0 }, { lift: 0, angle: 0 }], ptr = { x: 0, y: 0, down: false, last: -5 };
+  const open = new Spring(0, 200, 21), fit = new Spring(0, 120, 20), keep = new Spring(1, 120, 20), head = { yaw: 0, pitch: 0, roll: 0 }, arms = [{ lift: 0, angle: 0 }, { lift: 0, angle: 0 }], ptr = { x: 0, y: 0, down: false, last: -5, move: -5 };
   let W = 0, H = 0, D = 1, on = false, vis = false, B = null, v = {}, grain = null;
   const sec = () => performance.now() / 1000;
-  addEventListener('pointerdown', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; if (e.target.tagName === 'CANVAS') ptr.down = true; }, true);
-  addEventListener('pointermove', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; }, true);
+  addEventListener('pointerdown', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.move = sec(); if (e.target.tagName === 'CANVAS') ptr.down = true; }, true);
+  addEventListener('pointermove', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.move = sec(); }, true);
   for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { if (ptr.down) { ptr.down = false; ptr.last = sec(); } }, true);
   const css = (q, a = 1) => `rgba(${q.map((x) => Math.round(cl(x, 0, 1) * 255)).join(',')},${a})`;
 
@@ -453,11 +453,13 @@ const Face = (() => {
     const t = sec(), L = Cam.live, live = !!L && t - L.seen < .38, running = !!L && L.running, target = L ? L.target : {}, reach = ptr.down || t - ptr.last < .28;
     const ease = (k, n, rate = 15) => { const a = v[k] || 0; return v[k] = a + (n - a) * (1 - Math.exp(-dt * rate)); };
     const U = B.r * .0105, alpha = cl(o * 2.5, 0, 1), appear = cl(o, 0, 1);
-    const roll = ease('r', live ? target.roll || 0 : 0);
-    const yaw = .87 * Math.tanh(ease('yaw', live ? (target.yaw === undefined ? (target.gx || 0) * .55 : target.yaw) : 0, 18) / .83);
-    const pitch = .71 * Math.tanh(ease('pitch', live ? (target.pitch === undefined ? (target.gy || 0) * .45 : target.pitch) : 0, 18) / .82);
+    /* 沒開鏡頭時，身體朝游標或手指的方向轉；兩秒沒動就回到輕輕晃動（與原模組相同） */
+    const focus = t - ptr.move < 2, mx = focus ? cl((ptr.x - B.x) / (B.r * 1.7)) : REDUCED ? 0 : sin(t * .9) * .07, my = focus ? cl((ptr.y - B.y) / (B.r * 1.7)) : 0;
+    const roll = ease('r', live ? target.roll || 0 : REDUCED ? 0 : .027 * sin(t * 1.5));
+    const yaw = .87 * Math.tanh(ease('yaw', live ? (target.yaw === undefined ? (target.gx || 0) * .55 : target.yaw) : running ? 0 : mx * .74, live ? 18 : 9) / .83);
+    const pitch = .71 * Math.tanh(ease('pitch', live ? (target.pitch === undefined ? (target.gy || 0) * .45 : target.pitch) : running ? 0 : my * .68, live ? 18 : 9) / .82);
     /* 沒開鏡頭時，眼睛看著手指 */
-    const dx = ptr.x - B.x, dy = ptr.y - B.y, l = Math.hypot(dx, dy) || 1, m = min(1, l / 260) * 1.6;
+    const dx = ptr.x - B.x, dy = ptr.y - B.y, l = Math.hypot(dx, dy) || 1, m = min(1, l / 260) * .7;
     head.yaw = yaw; head.pitch = pitch; head.roll = roll;
     const lx = ease('lx', running ? 0 : dx / l * m, 9), ly = ease('ly', running ? 0 : dy / l * m, 9), gx = sin(yaw) + lx, gy = sin(pitch) + ly;
 
@@ -691,21 +693,22 @@ const Carve = (() => {
 const Find = (() => {
   const root = $('#s-find'), cv = $('canvas', root), gl = glOf(cv), dock = $('.dock', root);
   const { Engine, Bodies, Body, Composite, Constraint, Query } = Matter;
-  /* 外框、顏色、尺寸與登入頁相同；fx、fy 是平台眼睛的位置 */
+  /* 八種造型的外框、主色與暗面色都取自數位化身；眼睛在外框座標的 (0, -12)，fs 是臉的大小（檸檬那顆比較扁，臉小一點） */
   const SHAPES = [
-    ['#FF854A', 212, 218, 110, 96, 'M42 34 C60 4 90 -4 120 4 C150 12 176 24 188 36 C210 54 214 82 210 104 C200 140 150 190 112 214 C80 222 56 200 40 184 C20 164 2 140 0 112 C-2 80 26 60 42 34Z'],
-    ['#03C5E9', 180, 176, 94, 78, 'M28 20 C46 6 90 0 112 2 C130 4 142 18 152 28 C172 48 182 90 178 120 C176 150 160 166 132 174 C96 182 50 176 20 158 C0 146 -2 126 4 106 C12 80 14 40 28 20Z'],
-    ['#F3C11B', 183, 160, 94, 72, 'M10 30 C30 4 90 -2 128 2 C160 6 172 28 182 70 C190 104 176 126 140 146 C110 162 60 160 36 146 C14 134 6 104 2 80 C-2 56 0 42 10 30Z'],
-    ['#7F6CDF', 165, 140, 86, 62, 'M18 22 C40 6 70 -2 96 2 C124 8 156 12 162 26 C166 38 158 60 150 88 C140 106 126 118 108 124 C90 130 70 140 50 138 C36 136 24 120 14 102 C2 80 -2 40 18 22Z'],
-    ['#93663C', 125, 130, 66, 66, 'M30 30 C42 10 52 0 68 2 C92 6 120 18 124 36 C128 60 120 84 106 104 C92 120 70 128 46 130 C28 130 20 118 14 100 C6 80 -2 64 4 52 C10 42 22 40 30 30Z'],
-    ['#FF87C7', 144, 138, 72, 64, 'M35 1 L98 0 L144 41 L130 90 L105 128 L55 138 L9 112 L0 42Z'],
-    ['#00A36E', 104, 116, 54, 54, 'M8 22 C20 4 46 -2 66 6 C88 14 102 32 104 56 C106 80 98 100 78 110 C56 120 30 116 20 98 C8 80 -2 60 0 42 C2 32 4 28 8 22Z'],
-    ['#F0FF62', 165, 112, 92, 46, 'M10 8 C40 0 140 -4 160 6 C166 30 166 52 160 66 C148 90 132 108 112 108 C92 108 76 92 56 86 C36 80 14 62 6 44 C0 30 2 14 10 8Z'],
-  ].map(([color, w, h, fx, fy, d]) => {
+    ['#04bce4', '#009fca', 1, 'M-84 59 Q-94 48 -86 15 L-69 -58 Q-65 -78 -41 -83 Q-12 -93 15 -90 Q43 -89 70 -48 Q89 -21 87 38 Q88 87 37 90 Q-52 94 -84 59Z'],
+    ['#ff79c2', '#ea5ca6', 1, 'M-99 -34 L-51 -81 L36 -82 L100 -35 L80 21 L45 66 L-24 78 L-86 48Z'],
+    ['#795fdb', '#624ac1', 1, 'M-91 -40 Q-87 -64 -48 -76 Q-12 -91 23 -82 C83 -69 104 -68 92 -28 L79 19 Q69 57 26 69 C-27 86 -45 95 -69 61 Q-103 13 -91 -40Z'],
+    ['#079965', '#007c55', 1, 'M-43 -80 C13 -106 76 -55 81 -1 C94 71 38 102 -24 84 C-63 75 -98 -7 -78 -45 Q-67 -71 -43 -80Z'],
+    ['#ff783b', '#ed5828', 1, 'M-42 -72 C-23 -104 34 -81 62 -62 Q104 -29 79 15 Q64 43 18 81 Q-8 101 -42 69 Q-112 9 -77 -27 Q-55 -50 -42 -72Z'],
+    ['#f8b800', '#e79b00', 1, 'M-95 -31 C-94 -63 -54 -81 5 -83 Q60 -91 77 -51 Q101 -1 91 30 Q71 80 2 84 C-69 89 -92 58 -95 -31Z'],
+    ['#895931', '#714525', 1, 'M-84 -18 C-84 -34 -59 -38 -49 -53 C-26 -90 -20 -99 22 -85 Q84 -69 83 -27 C82 45 49 80 -16 88 Q-52 97 -63 58 Q-84 6 -84 -18Z'],
+    ['#ecfc46', '#d2e42b', .73, 'M-96 -50 Q-64 -63 14 -65 Q83 -66 92 -56 Q108 7 73 46 Q51 75 15 60 L-48 32 Q-112 -1 -96 -50Z'],
+  ].map(([color, shade, fs, d]) => {
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); const L = p.getTotalLength();
     const take = (n) => Array.from({ length: n }, (_, i) => { const q = p.getPointAtLength(L * i / n); return { x: q.x, y: q.y }; });
-    const hull = Matter.Vertices.hull(take(40)), c = Matter.Vertices.centre(hull), rim = take(120).map((q) => [q.x - c.x, q.y - c.y]);
-    return { col: hex(color), hull: hull.map((q) => ({ x: q.x - c.x, y: q.y - c.y })), ex: fx - c.x, ey: fy - c.y, rim, T: Math.min(w, h) * .33, half: Math.max(w, h) / 2, mesh: puff(rim, Math.min(w, h) * .33) };
+    const pts = take(120), xs = pts.map((q) => q.x), ys = pts.map((q) => q.y), w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+    const hull = Matter.Vertices.hull(take(40)), c = Matter.Vertices.centre(hull), rim = pts.map((q) => [q.x - c.x, q.y - c.y]);
+    return { col: hex(color), col2: hex(shade), hull: hull.map((q) => ({ x: q.x - c.x, y: q.y - c.y })), ex: -c.x, ey: -12 - c.y, fs, rim, T: Math.min(w, h) * .33, half: Math.max(w, h) / 2, mesh: puff(rim, Math.min(w, h) * .33) };
   });
 
   const RING = Array.from({ length: 12 }, (_, i) => { const u = (i + 1) / 13 * Math.PI / 2; return [Math.pow(Math.sin(u), .8), Math.pow(Math.cos(u), .9)]; });
@@ -726,8 +729,8 @@ const Find = (() => {
   }
   const P0 = prog(gl, `layout(location=0) in vec3 p; layout(location=1) in vec3 n; uniform mat3 R; uniform vec3 at; uniform vec2 view, sq; uniform float s, flip; out vec3 N;
     void main(){ vec3 f=vec3(flip,1.,1.); vec3 q=R*(p*f*s); q.xy*=sq; N=R*(n*f); vec2 c=(at.xy+q.xy)/view*2.-1.; gl_Position=vec4(c.x,-c.y,-(at.z+q.z)/2000.,1.); }`,
-  `in vec3 N; out vec4 o; uniform vec3 col; uniform float sh, tn;
-    void main(){ float l=dot(normalize(N),normalize(vec3(-.5,-.62,.6))), w=fwidth(l)*.8; o=vec4(mix(mix(col*mix(vec3(.84,.84,.86),vec3(.8,.74,.86),tn),col,smoothstep(.04-w,.04+w,l)),vec3(.89,.89,.91),sh),1.); }`);
+  `in vec3 N; out vec4 o; uniform vec3 col, col2; uniform float sh;
+    void main(){ float l=dot(normalize(N),normalize(vec3(-.5,-.62,.6))), w=fwidth(l)*.8; o=vec4(mix(mix(col2,col,smoothstep(.04-w,.04+w,l)),vec3(.89,.89,.91),sh),1.); }`);
 
   let W = 1, H = 1, top = 80, dpr = 1, items = [], state = 'find', focus = null, engine, walls = [], acc = 0, ready = false, grab = null, broom = null, clear = null, bar = null, down = null, hover = null, hopAt = 3, last = 0, round = 0;
   const room = new Spring(0, 120, 17);
@@ -745,7 +748,7 @@ const Find = (() => {
     if (engine) Engine.clear(engine); engine = Engine.create({ positionIterations: 8, velocityIterations: 6 }); engine.gravity.y = 0; walls = []; state = 'find'; focus = null; grab = broom = clear = bar = down = hover = null; dock.classList.remove('on');
     const r = rngOf(40 + round++ * 17), n = W * H < 5e5 ? 15 : 22, sizes = Array.from({ length: n }, (_, i) => .74 + ((i * 7 + (r() * 5 | 0)) % 9) / 8 * .56);
     let area = 0; sizes.forEach((s, i) => { area += s * s * Matter.Vertices.area(SHAPES[i % 8].hull, false); }); const U = Math.sqrt(W * (H - top) * .46 / area);
-    items = sizes.map((s, i) => ({ S: SHAPES[i % 8], s: s * U, flip: r() < .5 ? 1 : -1, mode: 'pile', sq: new Spring(1, 260, 13), lift: new Spring(0, 220, 20), pop: new Spring(REDUCED ? 1 : 0, 190, 15), wait: 0, tint: new Spring(0, 80, 15), c: SHAPES[r() * 8 | 0].col, g: .79 + r() * .1 }));
+    items = sizes.map((s, i) => ({ S: SHAPES[i % 8], s: s * U, flip: r() < .5 ? 1 : -1, mode: 'pile', sq: new Spring(1, 260, 13), lift: new Spring(0, 220, 20), pop: new Spring(REDUCED ? 1 : 0, 190, 15), wait: 0, tint: new Spring(0, 80, 15), ...((k) => ({ c: k.col, c2: k.col2 }))(SHAPES[r() * 8 | 0]), g: .79 + r() * .1 }));
     bounds(); const put = [];
     for (const p of [...items].sort((a, b) => b.s * b.S.half - a.s * a.S.half)) { const m = p.S.half * p.s; let best = null, bd = -1e9;
       for (let k = 0; k < 60; k++) { const x = lerp(m, W - m, r()), y = lerp(top + m, H - m, r()); let d = 1e9; for (const q of put) d = Math.min(d, Math.hypot(x - q[0], y - q[1]) - q[2] - m * .9); if (d > bd) { bd = d; best = [x, y]; } if (d > 6) break; }
@@ -819,7 +822,7 @@ const Find = (() => {
     for (const p of items) if (p.body) { const v = p.body.velocity, s = Math.hypot(v.x, v.y); if (s > 44) Body.setVelocity(p.body, { x: v.x / s * 44, y: v.y / s * 44 }); /* 被撞到時彈一下 */ const dv = Math.hypot(v.x - (p.vx || 0), v.y - (p.vy || 0)); if (dv > 2.2 && !(grab && grab.bodyB === p.body)) p.sq.v += Math.min(2.2, dv * .2) * (p.sq.v < 0 ? -1 : 1); p.vx = v.x; p.vy = v.y; }
   }
   function draw(p, x, y, z, s, R, sh) {
-    const u = P0.u; gl.uniformMatrix3fv(u.R, false, [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]]); gl.uniform3f(u.at, x, y, z); gl.uniform1f(u.s, s); gl.uniform1f(u.flip, p.flip); const q = clamp(p.sq.x, .75, 1.25); gl.uniform2f(u.sq, 2 - q, q); const tn = clamp(p.tint.x), g = p.g; gl.uniform3f(u.col, lerp(g, p.c[0], tn), lerp(g, p.c[1], tn), lerp(g + .015, p.c[2], tn)); gl.uniform1f(u.tn, tn); gl.uniform1f(u.sh, sh);
+    const u = P0.u; gl.uniformMatrix3fv(u.R, false, [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]]); gl.uniform3f(u.at, x, y, z); gl.uniform1f(u.s, s); gl.uniform1f(u.flip, p.flip); const q = clamp(p.sq.x, .75, 1.25); gl.uniform2f(u.sq, 2 - q, q); const tn = clamp(p.tint.x), g = p.g; gl.uniform3f(u.col, lerp(g, p.c[0], tn), lerp(g, p.c[1], tn), lerp(g + .015, p.c[2], tn)); gl.uniform3f(u.col2, lerp(g * .84, p.c2[0], tn), lerp(g * .84, p.c2[1], tn), lerp((g + .015) * .86, p.c2[2], tn)); gl.uniform1f(u.sh, sh);
     gl.bindVertexArray(p.S.mesh.vao); gl.drawElements(gl.TRIANGLES, p.S.mesh.n, gl.UNSIGNED_SHORT, 0);
   }
   return {
@@ -852,7 +855,7 @@ const Find = (() => {
           for (const [k, zz] of RING) for (const sg of [1, -1]) { const X = ax * k + Rr[2] * zz * T * sg, Y = ay * k + Rr[5] * zz * T * sg, d = (X * ax + Y * ay) / l; if (d > bd) { bd = d; bx = X; by = Y; } }
           poly[i * 2] = p.X.x + bx * z * (2 - q); poly[i * 2 + 1] = p.Y.x + by * z * q; });
         const ez = T * .7 * (p.R[8] < 0 ? -1 : 1), bx = p.X.x + (p.R[0] * ex + p.R[1] * ey) * z, by = p.Y.x + (p.R[3] * ex + p.R[4] * ey) * z;
-        Face.place(bx, by, p.S.half * z * .92, { poly, color: [p.c[0] * .8, p.c[1] * .74, p.c[2] * .86], mode: 'flat', ox: p.X.x + (Rr[0] * ex + Rr[1] * ey + Rr[2] * ez) * z - bx, oy: p.Y.x + (Rr[3] * ex + Rr[4] * ey + Rr[5] * ez) * z - by, rollK: 1 }); }
+        Face.place(bx, by, p.S.half * z * .92 * p.S.fs, { poly, color: p.c2, mode: 'flat', ox: p.X.x + (Rr[0] * ex + Rr[1] * ey + Rr[2] * ez) * z - bx, oy: p.Y.x + (Rr[3] * ex + Rr[4] * ey + Rr[5] * ez) * z - by, rollK: 1 }); }
       gl.bindVertexArray(null);
     },
   };
