@@ -10,12 +10,14 @@ const Cam = {
     this.ui = { label: (s) => { const on = s !== '開啟鏡頭', n = on ? '關閉鏡頭' : '開啟鏡頭'; btn.setAttribute('aria-pressed', on); btn.setAttribute('aria-label', n); btn.title = n; }, info: (s) => { info.textContent = s; } };
     btn.onclick = async () => { if (this.file) { this.ui.info('鏡頭需從 Start-Windows.bat 開啟'); return; } try { await this.load(); } catch (e) { console.warn(e); this.ui.info('追蹤載入失敗'); return; } this.mod.toggle(this.ui); };
   },
+  /* 一進站，畫面出來後就在背景把辨識模型載好 */
+  warm() { if (this.ok && !this.file) this.load().then((m) => m.preload()).catch(() => {}); },
   async load() { this.mod = this.mod || await import('./avatar/track.js'); return this.mod; },
   /* 按鈕一出現就在背景把辨識模型載好 */
   show(on) { this.dock.classList.toggle('on', on && this.ok); if (!on) { this.stop(); this.ui.info(''); } else if (this.ok && !this.file) this.load().then((m) => m.preload()).catch(() => {}); },
   stop() { if (this.mod && this.mod.live.running) this.mod.stop(); },
 };
-Cam.init();
+Cam.init(); setTimeout(() => Cam.warm(), 1200);
 
 const Face = (() => {
   const cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.id = 'face'; cv.setAttribute('aria-hidden', 'true'); $('main').insertBefore(cv, $('#cam'));
