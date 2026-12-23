@@ -20,22 +20,7 @@ const Find = (() => {
     return { col: hex(color), col2: hex(shade), hull: hull.map((q) => ({ x: q.x - c.x, y: q.y - c.y })), ex: -c.x, ey: -12 - c.y, fs, rim, T: Math.min(w, h) * .33, half: Math.max(w, h) / 2, mesh: puff(rim, Math.min(w, h) * .33) };
   });
 
-  const RING = Array.from({ length: 12 }, (_, i) => { const u = (i + 1) / 13 * Math.PI / 2; return [Math.pow(Math.sin(u), .8), Math.pow(Math.cos(u), .9)]; });
-  /* 把輪廓鼓成有厚度的石頭：正面看輪廓不變，側面是圓的 */
-  function puff(rim, T) {
-    const K = 13, n = rim.length, P = [], I = [];
-    for (const s of [1, -1]) { const o = P.length / 3; P.push(0, 0, T * s);
-      for (let k = 1; k <= K; k++) { const u = k / K * Math.PI / 2, q = Math.pow(Math.sin(u), .8), z = T * Math.pow(Math.cos(u), .9) * s; for (const [x, y] of rim) P.push(x * q, y * q, k === K ? 0 : z); }
-      for (let i = 0; i < n; i++) { const j = (i + 1) % n; I.push(o, o + 1 + i, o + 1 + j); for (let k = 0; k < K - 1; k++) { const a = o + 1 + k * n; I.push(a + i, a + n + i, a + j, a + j, a + n + i, a + n + j); } }
-    }
-    const pos = new Float32Array(P), N = new Float32Array(P.length);
-    for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t] * 3, I[t + 1] * 3, I[t + 2] * 3], ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
-      let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const s = x * (pos[a] + pos[b] + pos[c]) + y * (pos[a + 1] + pos[b + 1] + pos[c + 1]) + z * (pos[a + 2] + pos[b + 2] + pos[c + 2]) < 0 ? -1 : 1; for (const q of [a, b, c]) { N[q] += x * s; N[q + 1] += y * s; N[q + 2] += z * s; } }
-    /* 邊緣一圈前後兩半共用法線 */
-    const half = P.length / 2; for (let i = 0; i < n; i++) { const a = (1 + (K - 1) * n + i) * 3, b = a + half; for (let k = 0; k < 3; k++) N[a + k] = N[b + k] = N[a + k] + N[b + k]; }
-    for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
-    return { ...vaoOf(gl, [[0, 3, pos], [1, 3, N]], new Uint16Array(I)), n: I.length };
-  }
+  function puff(rim, T) { const g = puffGeo(rim, T); return { ...vaoOf(gl, [[0, 3, g.pos], [1, 3, g.N]], g.idx), n: g.idx.length }; }
   const P0 = prog(gl, `layout(location=0) in vec3 p; layout(location=1) in vec3 n; uniform mat3 R; uniform vec3 at; uniform vec2 view, sq; uniform float s, flip; out vec3 N;
     void main(){ vec3 f=vec3(flip,1.,1.); vec3 q=R*(p*f*s); q.xy*=sq; N=R*(n*f); vec2 c=(at.xy+q.xy)/view*2.-1.; gl_Position=vec4(c.x,-c.y,-(at.z+q.z)/2000.,1.); }`,
   `in vec3 N; out vec4 o; uniform vec3 col, col2; uniform float sh;
