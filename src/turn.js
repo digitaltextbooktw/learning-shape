@@ -58,9 +58,9 @@ const Turn = (() => {
       vec2 w3=(pc+wi*(px-pc)-wc)/ws; if(!F||room<.99){ float m=sh(w3,max(blur,.006)); m=smoothstep(.5-min(.5,.2+blur*22.),.5+min(.5,.2+blur*22.),m); vec3 k=col; k=mix(k+(h(px)-.5)*.035,k,ink); bg=mix(bg,k,m*shOn*mix(max(c,.0),1.,1.-room)); }
       bg+=(h(px+3.)-.5)*.008; o=vec4(bg,1.); }`);
   /* 確認後的身體：影子的輪廓鼓成立體，兩個色階的平塗。k 從 0 到 1 是由平面鼓起來的過程，暗面從邊緣滑進來 */
-  const bodyP = prog(gl, `layout(location=0) in vec3 p; layout(location=1) in vec3 n; uniform mat3 R; uniform vec2 c, org, sc, res; uniform float k; out vec3 N;
-    void main(){ vec3 q=R*vec3(p.xy,p.z*k); N=R*vec3(n.xy*k,n.z); vec2 px=org+(c+q.xy)*sc; gl_Position=vec4(px/res*2.-1.,-q.z*.5,1.); }`,
-  `in vec3 N; out vec4 o; uniform vec3 col, col2; void main(){ float l=dot(normalize(N),normalize(vec3(-.5,.62,.6))), w=fwidth(l)*.8; o=vec4(mix(col2,col,smoothstep(.04-w,.04+w,l)),1.); }`);
+  const bodyP = prog(gl, `layout(location=0) in vec3 p; layout(location=1) in vec3 n; uniform mat3 R; uniform vec2 c, org, sc, res; uniform float k; 
+    void main(){ vec3 q=R*vec3(p.xy,p.z*k); vec2 px=org+(c+q.xy)*sc; gl_Position=vec4(px/res*2.-1.,-q.z*.5,1.); }`,
+  `out vec4 o; uniform vec3 col, col2; ${SHADE_GLSL} void main(){ o=vec4(mix(col,col2,avatarDark(gl_FragCoord.xy)),1.); }`);
   const puffK = new Spring(.02, 46, 13.6); let body = null, col2 = [0, 0, 0], bodyH = rotI(), bodyK = .02;
   const E0 = gl.createVertexArray(), SZ = 1024, tex = gl.createTexture(), fbo = gl.createFramebuffer(), fbs = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 11, gl.RGBA8, SZ, SZ); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -106,7 +106,7 @@ const Turn = (() => {
     if (state !== 'done') return; lastMeasure = 0; jobs = measure(D);
   }
   /* 找影子裡最寬的地方放眼睛，並量出輪廓、鼓成立體 */
-  function measure(D) { let rim, r2, T, geo, K2 = 160, cx, cy; return [() => {
+  function measure(D) { let rim, r2, T, geo, K2 = 360, cx, cy; return [() => {
     const M = 256, n = 64, on8 = new Uint8Array(n * n), dist = new Float32Array(n * n); let x0 = 99, x1 = 0, y0 = 99, y1 = 0, sx = 0, sy = 0, cnt = 0;
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (D[((y * 4 + 2) * M + x * 4 + 2) * 4] > 127) { on8[y * n + x] = 1; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); sx += x; sy += y; cnt++; }
     if (!cnt) { on8[32 * n + 32] = 1; x0 = x1 = y0 = y1 = sx = sy = 32; cnt = 1; }
@@ -118,15 +118,12 @@ const Turn = (() => {
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (on8[y * n + x]) { const m = dist[y * n + x] + (y - y0) / (y1 - y0 + 1) * 1.2; if (m > b) { b = m; p = [x, y]; } }
     const u = (v) => (v + .5) / 32 - 1;
     eye = { cx: (u(x0) + u(x1)) / 2, cy: (u(y0) + u(y1)) / 2, r: Math.max(x1 - x0, y1 - y0) / 64 + .02, ex: u(p[0]), ey: u(p[1]), w: b / 32 };
-    /* 輪廓：沿 160 個方向量到邊緣，邊緣取到小數才不會有階梯 */
+    /* 輪廓：沿 360 個方向量到邊緣，邊緣取到小數才不會有階梯。量到多少就是多少，不做平滑，稜角才會跟選好的影子一樣 */
     const at = (i, j) => D[(clamp(j, 0, M - 1) * M + clamp(i, 0, M - 1)) * 4] / 255, val = (x, y) => { x -= .5; y -= .5; const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j; return lerp(lerp(at(i, j), at(i + 1, j), fx), lerp(at(i, j + 1), at(i + 1, j + 1), fx), fy); };
     cx = (sx / cnt + .5) * 4; cy = (sy / cnt + .5) * 4; r2 = [];
     for (let k = 0; k < K2; k++) { const a = k / K2 * TAU, ca = Math.cos(a), sa = Math.sin(a); let q = 0, v0 = val(cx, cy), v1 = v0; while (q < M) { q += 1; v1 = val(cx + ca * q, cy + sa * q); if (v1 < .5) break; v0 = v1; } r2.push(Math.max(2, q - 1 + clamp((v0 - .5) / Math.max(1e-4, v0 - v1)))); }
-    for (let n2 = 0; n2 < 2; n2++) r2 = r2.map((_, k) => r2[(k + K2 - 1) % K2] * .25 + r2[k] * .5 + r2[(k + 1) % K2] * .25);
     rim = r2.map((q, k) => [Math.cos(k / K2 * TAU) * q / 128, Math.sin(k / K2 * TAU) * q / 128]); const xs = rim.map((q) => q[0]), ys = rim.map((q) => q[1]); T = .33 * Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-  }, () => { geo = puffGeo(rim, T); }, () => {
-    /* 明暗用抹平過的輪廓來算：輪廓有凹口時，暗面的邊界才不會跟著出現摺痕 */
-    let r3 = r2; for (let n2 = 0; n2 < 90; n2++) r3 = r3.map((_, k) => r3[(k + K2 - 1) % K2] * .25 + r3[k] * .5 + r3[(k + 1) % K2] * .25); geo.N = puffGeo(r3.map((q, k) => [Math.cos(k / K2 * TAU) * q / 128, Math.sin(k / K2 * TAU) * q / 128]), T).N;
+  }, () => { geo = puffGeo(rim, T);
   }, () => {
     if (body) { body.bufs.forEach((q) => gl.deleteBuffer(q)); gl.deleteVertexArray(body.vao); } const m = vaoOf(gl, [[0, 3, geo.pos], [1, 3, geo.N]], geo.idx); body = { vao: m.vao, bufs: m.bufs, n: geo.idx.length };
     eye.c = [cx / 128 - 1, cy / 128 - 1]; eye.rim2 = rim; eye.T = T; const [L, C, h] = toLch(col); col2 = fromLch([L - .07, C * 1.06, h]);
@@ -137,7 +134,7 @@ const Turn = (() => {
   let hold = false; const onObj = (p) => Math.hypot(p.x - G.o[0], p.y - G.o[1]) < G.s * 1.3 * Z + 28;
   pointers(cv, {
     /* 只有抓著模型才會轉，拖影子或牆面沒有反應 */
-    down(p) { if (state === 'find') { hold = onObj(p); if (!hold) return; dragging = 1; av = [0, 0]; cv.style.cursor = 'grabbing'; } else ws.v -= ws.x * 1.3; },
+    down(p) { if (state === 'find') { hold = onObj(p); if (!hold) return; dragging = 1; av = [0, 0]; cv.style.cursor = 'grabbing'; } },
     move(p, dx, dy, n, tw) { if (state !== 'find' || !hold) return; const s = 1 / (G.s * Z * 1.25 * n); turn(dx * s, -dy * s, n > 1 ? -tw : 0); track(dx * s, -dy * s); },
     up(p, n) { if (!n) { if (hold && performance.now() - lastMove > 80) av = [0, 0]; hold = false; dragging = 0; cv.style.cursor = ''; } },
     hover(p) { if (p) { cv.style.cursor = state === 'find' && onObj(p) ? 'grab' : ''; } },
@@ -145,7 +142,7 @@ const Turn = (() => {
   table = new Turntable($('.table', root), '#1A1A1A', (dx) => { const a = dx / (G.s * Z * 1.25); turn(a, 0); track(a, 0); });
   cv.addEventListener('keydown', (e) => { const k = { ArrowLeft: [-1.2, 0], ArrowRight: [1.2, 0], ArrowUp: [0, 1.2], ArrowDown: [0, -1.2] }[e.key]; if (k && state === 'find') { av[0] += k[0]; av[1] += k[1]; e.preventDefault(); } });
   function build() { deal(); which = (which + 1) % OBJ.length; meshOf(which); setTimeout(() => meshOf((which + 1) % OBJ.length), 1600); state = 'find'; layout(); R = rotDrag(rotI(), .5, .25); av = REDUCED ? [0, 0] : [1.6, .3]; moved = -.95; obj.set(0); obj.to = 1; room.set(room.x < .5 ? 0 : 1); room.to = 1; blur.set(.08); wx.set(wx.to); wy.set(wy.to); ws.set(ws.to); wt.set(wt.to); dock.classList.remove('on'); table.svg.classList.remove('off'); }
-  function confirm() { if (state !== 'find') return; ready = false; request(); state = 'done'; dock.classList.remove('on'); table.svg.classList.add('off'); av = [0, 0]; obj.to = 0; room.to = 0; blur.to = 0; ws.v += ws.x * 1.6; setTimeout(() => state === 'done' && Face.show(), REDUCED ? 100 : 850); }
+  function confirm() { if (state !== 'find') return; ready = false; request(); state = 'done'; dock.classList.remove('on'); table.svg.classList.add('off'); av = [0, 0]; obj.to = 0; room.to = 0; blur.to = 0; setTimeout(() => state === 'done' && Face.show(), REDUCED ? 100 : 850); }
   const m3 = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
 
   return {
@@ -171,7 +168,7 @@ const Turn = (() => {
       if (state === 'done' && ready) { /* 身體跟著頭或游標轉，和尋找頁一樣。顏色滑到最接近的平台色，暗面用它成對的深色 */
         { const q = damp(5, dt), to = PAL[near]; col = col.map((v, i) => lerp(v, to[i], q)); col2 = col2.map((v, i) => lerp(v, to.sh[i], q)); }
         bodyH = Face.headRot(); bodyK = clamp(puffK.step(dt), .02, 1); const b = bodyP.u; gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(bodyP.p);
-        gl.uniformMatrix3fv(b.R, false, m3(bodyH)); gl.uniform2fv(b.c, eye.c); gl.uniform2f(b.org, wx.x * dpr, (H - wy.x) * dpr); gl.uniform2f(b.sc, ws.x * dpr, ws.x * wt.x * dpr); gl.uniform2f(b.res, cv.width, cv.height); gl.uniform1f(b.k, bodyK); gl.uniform3fv(b.col, col); gl.uniform3fv(b.col2, col2);
+        gl.uniformMatrix3fv(b.R, false, m3(bodyH)); gl.uniform2fv(b.c, eye.c); gl.uniform2f(b.org, wx.x * dpr, (H - wy.x) * dpr); gl.uniform2f(b.sc, ws.x * dpr, ws.x * wt.x * dpr); gl.uniform2f(b.res, cv.width, cv.height); gl.uniform1f(b.k, bodyK); gl.uniform3fv(b.col, col); gl.uniform3fv(b.col2, col2); setShade(gl, b, Face.shade, dpr, H, smooth(.05, 1, bodyK));
         gl.bindVertexArray(body.vao); gl.drawElements(gl.TRIANGLES, body.n, gl.UNSIGNED_SHORT, 0); gl.disable(gl.DEPTH_TEST); }
       if (rm > .01) {
         gl.enable(gl.DEPTH_TEST); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(objP.p); u = objP.u; gl.uniform3fv(u.cam, cam); gl.uniform2fv(u.half_, G.half); gl.uniform2fv(u.tilt, TILT); gl.uniform3fv(u.L, G.L);
@@ -180,9 +177,10 @@ const Turn = (() => {
         const a = G.ax, x = unit(a[2], 0, -a[0]), y = [a[1] * x[2] - a[2] * x[1], a[2] * x[0] - a[0] * x[2], a[0] * x[1] - a[1] * x[0]], A = [x[0], y[0], a[0], x[1], y[1], a[1], x[2], y[2], a[2]], sink = (1 - rm) * 3.2, Lp = [G.L[0], G.L[1] - sink, G.L[2]], ink = [.13, .13, .135], up = [1, 0, 0, 0, 0, 1, 0, -1, 0];
         put(HEAD, A, Lp, 1, ink, 0, .8); put(LENS, A, Lp, 1, [1, 1, .9], 1, 0); const ph = G.L[1] - G.fl - .1; put(POLE, [1, 0, 0, 0, 0, ph, 0, -1, 0], [Lp[0] - a[0] * .2, G.fl - sink, Lp[2] - a[2] * .2], 1, ink, 0, .5); put(BASE, up, [Lp[0] - a[0] * .2, G.fl - sink, Lp[2] - a[2] * .2], 1, ink, 0, .5);
       }
-      gl.bindVertexArray(null); table.draw(); if (state === 'done' && ready) { const Hd = bodyH, rim = eye.rim2, T = eye.T * bodyK, C = RING.length * 2 + 1, poly = new Float32Array(rim.length * C * 2), sx = ws.x, sy = ws.x * wt.x, ox0 = wx.x + eye.c[0] * sx, oy0 = wy.x - eye.c[1] * sy;
-        let o = 0; const put = (X, Y) => { poly[o++] = ox0 + X * sx; poly[o++] = oy0 - Y * sy; };
-        for (const [x, y] of rim) { const ax = Hd[0] * x + Hd[1] * y, ay = Hd[3] * x + Hd[4] * y; put(ax, ay); for (const [q, zz] of RING) for (const sg of [1, -1]) put(ax * q + Hd[2] * zz * T * sg, ay * q + Hd[5] * zz * T * sg); }
+      gl.bindVertexArray(null); table.draw(); if (state === 'done' && ready) { const Hd = bodyH, rim = eye.rim2, T = eye.T * bodyK, poly = new Float32Array(rim.length * 2), sx = ws.x, sy = ws.x * wt.x, ox0 = wx.x + eye.c[0] * sx, oy0 = wy.x - eye.c[1] * sy;
+        rim.forEach(([x, y], i) => { const ax = Hd[0] * x + Hd[1] * y, ay = Hd[3] * x + Hd[4] * y, l = Math.hypot(ax, ay) || 1; let bx = ax, by = ay, bd = l;
+          for (const [q, zz] of RING) for (const sg of [1, -1]) { const X = ax * q + Hd[2] * zz * T * sg, Y = ay * q + Hd[5] * zz * T * sg, d = (X * ax + Y * ay) / l; if (d > bd) { bd = d; bx = X; by = Y; } }
+          poly[i * 2] = ox0 + bx * sx; poly[i * 2 + 1] = oy0 - by * sy; });
         const ex = eye.ex - eye.c[0], ey = eye.ey - eye.c[1], ez = eye.T * .7 * bodyK, bx = ox0 + ex * sx, by = oy0 - ey * sy;
         Face.place(bx, by, Math.min(ws.x * eye.w * 1.55, Math.min(W, H) * .24), { poly, color: col2, lit: col, mode: 'flat', ox: (Hd[0] * ex + Hd[1] * ey + Hd[2] * ez - ex) * sx, oy: -(Hd[3] * ex + Hd[4] * ey + Hd[5] * ez - ey) * sy, rollK: 1 }); }
     },

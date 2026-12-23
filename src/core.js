@@ -140,6 +140,12 @@ class Turntable {
   }
 }
 
+/* 數位化身的身體明暗，寫成著色器：亮面是外框在背光那一側往內收的形狀。sV 是外框在背光側的邊界（沿光的方向量），由 Face 每格算好（Face.shade） */
+const SHADE_GLSL = `uniform vec4 sA, sB; uniform float sV[48], sH;
+  float avatarDark(vec2 fc){ vec2 p=vec2(fc.x/sB.w, sH-fc.y/sB.w)-sA.xy; float u=sA.w*p.x-sA.z*p.y, v=sA.z*p.x+sA.w*p.y, hw=max((sB.y-sB.x)*.5,1.), mid=(sB.x+sB.y)*.5;
+    float f=clamp((u-sB.x)/(hw*2.),0.,1.)*47.; int i=int(min(floor(f),46.)); float V=mix(sV[i],sV[i+1],f-float(i)), q=clamp((u-mid)/hw,-1.,1.); q*=q;
+    return smoothstep(-.75,.75,(v-(1.-sB.z+sB.z*q*q)*V)*sB.w)*min(1.,sB.z*25.); }`;
+function setShade(gl, u, S, dpr, H, k) { if (!S || !(k > 0)) { gl.uniform4f(u.sB, 0, 1, 0, 1); return; } gl.uniform4f(u.sA, S.a[0], S.a[1], S.a[2], S.a[3]); gl.uniform4f(u.sB, S.left, S.right, S.band * k, dpr); gl.uniform1fv(u.sV, S.V); gl.uniform1f(u.sH, H); }
 /* 把輪廓鼓成有厚度的石頭：正面看輪廓不變，側面是圓的（尋找、投影共用）。RING 是每一圈的縮放與厚度 */
 const RING = Array.from({ length: 12 }, (_, i) => { const u = (i + 1) / 13 * Math.PI / 2; return [Math.pow(Math.sin(u), .8), Math.pow(Math.cos(u), .9)]; });
 function puffGeo(rim, T) {

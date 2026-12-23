@@ -23,8 +23,9 @@ const Find = (() => {
   function puff(rim, T) { const g = puffGeo(rim, T); return { ...vaoOf(gl, [[0, 3, g.pos], [1, 3, g.N]], g.idx), n: g.idx.length }; }
   const P0 = prog(gl, `layout(location=0) in vec3 p; layout(location=1) in vec3 n; uniform mat3 R; uniform vec3 at; uniform vec2 view, sq; uniform float s, flip; out vec3 N;
     void main(){ vec3 f=vec3(flip,1.,1.); vec3 q=R*(p*f*s); q.xy*=sq; N=R*(n*f); vec2 c=(at.xy+q.xy)/view*2.-1.; gl_Position=vec4(c.x,-c.y,-(at.z+q.z)/2000.,1.); }`,
-  `in vec3 N; out vec4 o; uniform vec3 col, col2; uniform float sh;
-    void main(){ float l=dot(normalize(N),normalize(vec3(-.5,-.62,.6))), w=fwidth(l)*.8; o=vec4(mix(mix(col2,col,smoothstep(.04-w,.04+w,l)),vec3(.89,.89,.91),sh),1.); }`);
+  `in vec3 N; out vec4 o; uniform vec3 col, col2; uniform float sh, lk; ${SHADE_GLSL}
+    /* lk：確定後原本的暗面往邊緣退出去；接著 avatarDark 的暗面從邊緣滑進來 */
+    void main(){ float l=dot(normalize(N),normalize(vec3(-.5,-.62,.6))), w=fwidth(l)*.8, th=mix(.04,-1.3,lk), d=max(1.-smoothstep(th-w,th+w,l),avatarDark(gl_FragCoord.xy)); o=vec4(mix(mix(col,col2,d),vec3(.89,.89,.91),sh),1.); }`);
 
   let W = 1, H = 1, top = 80, dpr = 1, items = [], state = 'find', focus = null, engine, walls = [], acc = 0, ready = false, grab = null, broom = null, clear = null, bar = null, down = null, hover = null, hopAt = 3, last = 0, round = 0;
   const room = new Spring(0, 120, 17);
@@ -116,7 +117,7 @@ const Find = (() => {
     for (const p of items) if (p.body) { const v = p.body.velocity, s = Math.hypot(v.x, v.y); if (s > 44) Body.setVelocity(p.body, { x: v.x / s * 44, y: v.y / s * 44 }); /* 被撞到時彈一下 */ const dv = Math.hypot(v.x - (p.vx || 0), v.y - (p.vy || 0)); if (dv > 2.2 && !(grab && grab.bodyB === p.body)) p.sq.v += Math.min(2.2, dv * .2) * (p.sq.v < 0 ? -1 : 1); p.vx = v.x; p.vy = v.y; }
   }
   function draw(p, x, y, z, s, R, sh) {
-    const u = P0.u; gl.uniformMatrix3fv(u.R, false, [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]]); gl.uniform3f(u.at, x, y, z); gl.uniform1f(u.s, s); gl.uniform1f(u.flip, p.flip); const q = clamp(p.sq.x, .75, 1.25); gl.uniform2f(u.sq, 2 - q, q); const tn = clamp(p.tint.x), g = p.g; gl.uniform3f(u.col, lerp(g, p.c[0], tn), lerp(g, p.c[1], tn), lerp(g + .015, p.c[2], tn)); gl.uniform3f(u.col2, lerp(g * .84, p.c2[0], tn), lerp(g * .84, p.c2[1], tn), lerp((g + .015) * .86, p.c2[2], tn)); gl.uniform1f(u.sh, sh);
+    const u = P0.u; gl.uniformMatrix3fv(u.R, false, [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]]); gl.uniform3f(u.at, x, y, z); gl.uniform1f(u.s, s); gl.uniform1f(u.flip, p.flip); const q = clamp(p.sq.x, .75, 1.25); gl.uniform2f(u.sq, 2 - q, q); const tn = clamp(p.tint.x), g = p.g; gl.uniform3f(u.col, lerp(g, p.c[0], tn), lerp(g, p.c[1], tn), lerp(g + .015, p.c[2], tn)); gl.uniform3f(u.col2, lerp(g * .84, p.c2[0], tn), lerp(g * .84, p.c2[1], tn), lerp((g + .015) * .86, p.c2[2], tn)); gl.uniform1f(u.sh, sh); const on = state === 'done' && p === focus; gl.uniform1f(u.lk, on ? smooth(0, 1, p.fk || 0) : 0); setShade(gl, u, on ? Face.shade : null, cv.width / W, H, on ? smooth(0, 1, p.sk || 0) : 0);
     gl.bindVertexArray(p.S.mesh.vao); gl.drawElements(gl.TRIANGLES, p.S.mesh.n, gl.UNSIGNED_SHORT, 0);
   }
   return {
@@ -136,7 +137,7 @@ const Find = (() => {
         let s = p.s * (1 + p.lift.x * .05) * Math.max(0, p.pop.x); if (p.shrink) { s = p.s * p.shrink.step(dt); if (Math.abs(p.shrink.x - 1) < .004 && Math.abs(p.shrink.v) < .05) p.shrink = null; }
         if (s > 0 && p.dx > -400 && p.dx < W + 400 && p.dy > -400 && p.dy < H + 400) draw(p, p.dx, p.dy, p.shrink ? 300 : 0, s, rotZ(lerp(p.pa, b.angle, k)), 0); }
       const p = focus; if (!p) { gl.bindVertexArray(null); return; }
-      if (state === 'done') place(); p.X.step(dt); p.Y.step(dt); p.Z.step(dt);
+      if (state === 'done') { place(); p.fk = Math.min(1, (p.fk || 0) + dt / .28); if (p.fk >= 1) p.sk = Math.min(1, (p.sk || 0) + dt / .55); } p.X.step(dt); p.Y.step(dt); p.Z.step(dt);
       if (!p.held) { /* 順著慣性翻，慢下來時落回最近的一面 */
         p.R = rotDrag(p.R, p.w[0] * dt, p.w[1] * dt); const e = Math.exp(-dt * 2.4); p.w[0] *= e; p.w[1] *= e; /* 轉到哪就停在哪，放開後靠慣性慢慢停下 */
       }
@@ -148,7 +149,7 @@ const Find = (() => {
         let o = 0; const put = (X, Y) => { poly[o++] = p.X.x + X * z * (2 - q); poly[o++] = p.Y.x + Y * z * q; };
         for (const [x, y] of rim) { const fx = x * p.flip, ax = Rr[0] * fx + Rr[1] * y, ay = Rr[3] * fx + Rr[4] * y; put(ax, ay); for (const [k, zz] of RING) for (const sg of [1, -1]) put(ax * k + Rr[2] * zz * T * sg, ay * k + Rr[5] * zz * T * sg); }
         const ez = T * .7 * (p.R[8] < 0 ? -1 : 1), bx = p.X.x + (p.R[0] * ex + p.R[1] * ey) * z, by = p.Y.x + (p.R[3] * ex + p.R[4] * ey) * z;
-        Face.place(bx, by, p.S.half * z * .92 * p.S.fs, { poly, color: p.c2, lit: p.c, mode: 'flat', ox: p.X.x + (Rr[0] * ex + Rr[1] * ey + Rr[2] * ez) * z - bx, oy: p.Y.x + (Rr[3] * ex + Rr[4] * ey + Rr[5] * ez) * z - by, rollK: 1 }); }
+        Face.place(bx, by, p.S.half * z * .92 * p.S.fs, { poly, color: p.c2, lit: p.c, hull: true, mode: 'flat', ox: p.X.x + (Rr[0] * ex + Rr[1] * ey + Rr[2] * ez) * z - bx, oy: p.Y.x + (Rr[3] * ex + Rr[4] * ey + Rr[5] * ez) * z - by, rollK: 1 }); }
       gl.bindVertexArray(null);
     },
   };

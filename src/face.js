@@ -27,7 +27,7 @@ const Face = (() => {
   const { PI, sin, cos, abs, min, max } = Math, INK = '#1A1A1A', cl = (n, a = -1, b = 1) => max(a, min(b, n));
   const ramp = (x, a, b) => { const u = max(0, min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
   const open = new Spring(0, 200, 21), fit = new Spring(0, 120, 20), keep = new Spring(1, 120, 20), head = { yaw: 0, pitch: 0, roll: 0 }, arms = [{ lift: 0, angle: 0 }, { lift: 0, angle: 0 }], ptr = { x: 0, y: 0, down: false, last: -5, move: -5 };
-  let W = 0, H = 0, D = 1, on = false, shownAt = 0, vis = false, B = null, v = {}, grain = null;
+  let W = 0, H = 0, D = 1, on = false, shownAt = 0, shade = null, vis = false, B = null, v = {}, grain = null;
   const sec = () => performance.now() / 1000;
   addEventListener('pointerdown', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.move = sec(); if (e.target.tagName === 'CANVAS') ptr.down = true; }, true);
   addEventListener('pointermove', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.move = sec(); }, true);
@@ -170,7 +170,7 @@ const Face = (() => {
 
   function frame(dt) {
     const o = open.step(dt);
-    if ((!on && o < .02) || !B) { if (vis) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); vis = false; } return; }
+    if ((!on && o < .02 && !(B && B.lit)) || !B) { if (vis) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); vis = false; } return; }
     const d = Math.min(devicePixelRatio || 1, 2); const vw = cv.clientWidth || innerWidth, vh = cv.clientHeight || innerHeight; if (W !== vw || H !== vh || D !== d) { W = vw; H = vh; D = d; cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
     c.setTransform(D, 0, 0, D, 0, 0); c.clearRect(0, 0, W, H); vis = true; c.lineCap = 'round';
     const t = sec(), L = Cam.live, live = !!L && t - L.seen < .38, running = !!L && L.running, target = L ? L.target : {}, reach = ptr.down || t - ptr.last < .28;
@@ -178,7 +178,7 @@ const Face = (() => {
     const U = B.r * .0105, alpha = cl(o * 2.5, 0, 1), appear = cl(o, 0, 1);
     /* 沒開鏡頭時，身體朝游標或手指的方向轉；兩秒沒動就回到輕輕晃動（與原模組相同） */
     /* 臉出現後先停在原本的方向一秒，之後才開始跟游標或手指，跟隨的速度慢慢加上來 */
-    const t0 = shownAt + 1, focus = t - ptr.move < 2 && ptr.move > t0, fr = 9 * (.25 + .75 * cl((t - t0) / 1.2, 0, 1)), mx = focus ? cl((ptr.x - B.x) / (B.r * 1.7)) : REDUCED ? 0 : sin(t * .9) * .07, my = focus ? cl((ptr.y - B.y) / (B.r * 1.7)) : 0;
+    const t0 = shownAt + 1, focus = on && t - ptr.move < 2 && ptr.move > t0, fr = 9 * (.25 + .75 * cl((t - t0) / 1.2, 0, 1)), mx = focus ? cl((ptr.x - B.x) / (B.r * 1.7)) : REDUCED ? 0 : sin(t * .9) * .07, my = focus ? cl((ptr.y - B.y) / (B.r * 1.7)) : 0;
     const roll = ease('r', live ? target.roll || 0 : REDUCED ? 0 : .027 * sin(t * 1.5));
     const yaw = .87 * Math.tanh(ease('yaw', live ? (target.yaw === undefined ? (target.gx || 0) * .55 : target.yaw) : running ? 0 : mx * .74, live ? 18 : fr) / .83);
     const pitch = .71 * Math.tanh(ease('pitch', live ? (target.pitch === undefined ? (target.gy || 0) * .45 : target.pitch) : running ? 0 : my * .68, live ? 18 : fr) / .82);
@@ -189,31 +189,31 @@ const Face = (() => {
 
     let body = null;
     if (B.poly) {
-      const P = B.poly, n = P.length / 2; let path = new Path2D(), cx = 0, cy = 0, far = 0, E = null; const K = 180;
-      if (B.lit) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < n; i++) { const x = P[i * 2], y = P[i * 2 + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } cx = (x0 + x1) / 2; cy = (y0 + y1) / 2; far = Math.hypot(x1 - x0, y1 - y0) / 2; }
-      else { for (let i = 0; i < n; i++) { if (i) path.lineTo(P[i * 2], P[i * 2 + 1]); else path.moveTo(P[0], P[1]); cx += P[i * 2]; cy += P[i * 2 + 1]; } path.closePath(); cx /= n; cy /= n;
-        for (let i = 0; i < n; i++) far = max(far, Math.hypot(P[i * 2] - cx, P[i * 2 + 1] - cy)); }
+      const P = B.poly, n = P.length / 2; let path = new Path2D(), cx = 0, cy = 0, far = 0;
+      for (let i = 0; i < n; i++) { if (!B.hull) { if (i) path.lineTo(P[i * 2], P[i * 2 + 1]); else path.moveTo(P[0], P[1]); } cx += P[i * 2]; cy += P[i * 2 + 1]; } path.closePath(); cx /= n; cy /= n;
+      for (let i = 0; i < n; i++) far = max(far, Math.hypot(P[i * 2] - cx, P[i * 2 + 1] - cy));
       if (B.lit) {
-        /* 平塗的身體：傳進來的是鼓起來的每一圈投影後的點，順序不固定。先整理成乾淨的外框（各方向的最遠點、相鄰切線的交點，與數位化身的 volume() 相同），身體、亮面、手臂的起點、臉的位置都用這一份 */
-        const rr = new Float32Array(K); E = new Float32Array(K * 2); path = new Path2D();
+        /* 乾淨的外框：各方向的最遠點、相鄰切線的交點（與數位化身的 volume() 相同）。傳進來的點順序不固定也沒關係 */
+        const K = 180, rr = new Float32Array(K), E = new Float32Array(K * 2);
         for (let j = 0; j < K; j++) { const a = j * PI * 2 / K, ux = cos(a), uy = sin(a); let h = -1e9; for (let i = 0, m = n * 2; i < m; i += 2) { const d = (P[i] - cx) * ux + (P[i + 1] - cy) * uy; if (d > h) h = d; } rr[j] = h; }
-        for (let j = 0; j < K; j++) { const k = (j + 1) % K, a = j * PI * 2 / K, a2 = k * PI * 2 / K, ax = cos(a), ay = sin(a), ux = cos(a2), uy = sin(a2), det = ax * uy - ay * ux; E[j * 2] = (rr[j] * uy - rr[k] * ay) / det; E[j * 2 + 1] = (ax * rr[k] - ux * rr[j]) / det; path.lineTo(cx + E[j * 2], cy + E[j * 2 + 1]); }
-        path.closePath();
+        for (let j = 0; j < K; j++) { const k = (j + 1) % K, a = j * PI * 2 / K, a2 = k * PI * 2 / K, ax = cos(a), ay = sin(a), ux = cos(a2), uy = sin(a2), det = ax * uy - ay * ux; E[j * 2] = (rr[j] * uy - rr[k] * ay) / det; E[j * 2 + 1] = (ax * rr[k] - ux * rr[j]) / det; }
+        if (B.hull) { path = new Path2D(); for (let j = 0; j < K; j++) path.lineTo(cx + E[j * 2], cy + E[j * 2 + 1]); path.closePath(); }
+        /* 明暗照數位化身的 shade()：光固定在左上，臉朝哪邊，亮面就往哪邊移。這裡只算出參數，由各頁的著色器畫在身體上 */
+        const dx0 = cos(1.02) - 1.65 * sin(yaw), dy0 = sin(1.02) - .85 * sin(pitch), len = Math.hypot(dx0, dy0) || 1, dx = dx0 / len, dy = dy0 / len, V = new Float32Array(48).fill(-1e9); let left = 1e9, right = -1e9;
+        for (let j = 0; j < K; j++) { const u = dy * E[j * 2] - dx * E[j * 2 + 1]; left = min(left, u); right = max(right, u); }
+        const span = right - left || 1;
+        for (let j = 0; j < K; j++) { const k = (j + 1) % K, u0 = dy * E[j * 2] - dx * E[j * 2 + 1], v0 = dx * E[j * 2] + dy * E[j * 2 + 1], u1 = dy * E[k * 2] - dx * E[k * 2 + 1], v1 = dx * E[k * 2] + dy * E[k * 2 + 1];
+          for (let q = Math.ceil((min(u0, u1) - left) / span * 47 - 1e-6), e = Math.floor((max(u0, u1) - left) / span * 47 + 1e-6); q <= e; q++) { if (q < 0 || q > 47) continue; const us = left + q / 47 * span, w = abs(u1 - u0) < 1e-6 ? 0 : cl((us - u0) / (u1 - u0), 0, 1), vv = v0 + (v1 - v0) * w; if (vv > V[q]) V[q] = vv; } }
+        for (let q = 0; q < 48; q++) if (V[q] < -1e8) V[q] = 0;
+        shade = { a: [cx, cy, dx, dy], left, right, band: cl(.31 * len, 0, .54), V };
       }
       body = { path, cx, cy, far };
       c.save(); c.globalAlpha = alpha;
       /* 地上的影子（與數位化身相同：身體最低點下方的一片淡橢圓） */
       if (B.lit) { let base = -1e9; for (let i = 0; i < n; i++) base = max(base, P[i * 2 + 1]); c.beginPath(); c.ellipse(cx, base + 5 * U, 65 * U, 4.5 * U, 0, 0, PI * 2); c.fillStyle = 'rgba(0,0,0,.063)'; c.fill(); }
       for (const i of [-1, 1]) arm(i, L ? L.hands.find((h) => h.side === i && t - h.time < .27) : null, reach && (ptr.x < cx ? -1 : 1) === i, dt, t, body, U);
-      if (B.lit) { /* 身體的明暗照數位化身的畫法：整片先塗暗面色，亮面是輪廓在背光那一側往內收的形狀。光固定在左上，臉朝哪邊，亮面就往哪邊移；手是暗面色，從身體後面伸出來 */
-        c.fillStyle = css(B.color); c.fill(path); c.clip(path);
-        const dx0 = cos(1.02) - 1.65 * sin(yaw), dy0 = sin(1.02) - .85 * sin(pitch), len = Math.hypot(dx0, dy0) || 1, dx = dx0 / len, dy = dy0 / len, band = cl(.31 * len, 0, .54); let left = 1e9, right = -1e9;
-        for (let j = 0; j < K; j++) { const u = dy * E[j * 2] - dx * E[j * 2 + 1]; left = min(left, u); right = max(right, u); }
-        const mid = (left + right) / 2, hw = (right - left) / 2 || 1; c.beginPath();
-        for (let j = 0; j < K; j++) { const x = E[j * 2], y = E[j * 2 + 1], u = dy * x - dx * y, w = dx * x + dy * y, k = 1 - band + band * Math.pow(cl((u - mid) / hw), 4), z = w > 0 ? w * k : w; c.lineTo(cx + dy * u + dx * z, cy - dx * u + dy * z); }
-        c.closePath(); c.fillStyle = css(B.lit); c.fill(); c.restore(); c.save(); }
-      c.globalAlpha = 1; c.globalCompositeOperation = 'destination-out';
-      if (B.lit) {} else if (B.mode === 'flat') { /* 平塗的身體：手只留在輪廓外面 */ c.translate(cx, cy); c.scale(.988, .988); c.translate(-cx, -cy); c.fill(path); }
+      c.globalAlpha = 1; c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000';
+      if (B.mode === 'flat') { /* 平塗的身體：手是暗面色，只留在輪廓外面，看起來從身體後面伸出來 */ c.translate(cx, cy); c.scale(.988, .988); c.translate(-cx, -cy); c.fill(path); }
       else if (B.mode === 'grain') { grain = grain || noise(); c.fillStyle = grain; c.fillRect(cx - far * 2.2, cy - far * 2.2, far * 4.4, far * 4.4); }
       c.restore();
     }
@@ -245,12 +245,12 @@ const Face = (() => {
     frame, look: ptr,
     show() { on = true; shownAt = sec(); open.to = 1; Cam.show(true); },
     hide() { on = false; open.to = 0; Cam.show(false); },
-    clear() { on = false; open.set(0); B = null; v = {}; keep.set(1); head.yaw = head.pitch = head.roll = 0; arms.forEach((a) => { a.lift = 0; }); this.dock(false); },
+    clear() { on = false; open.set(0); B = null; shade = null; v = {}; keep.set(1); head.yaw = head.pitch = head.roll = 0; arms.forEach((a) => { a.lift = 0; }); this.dock(false); },
     dock(s) { Cam.dock.classList.toggle('on', s && Cam.ok); },
     /* 眼睛中心、身體大小，以及身體的輪廓（畫面座標）、顏色、畫法 */
     place(x, y, r, o) { B = Object.assign({ x, y, r, tilt: 0, poly: null, color: [.2, .2, .2], mode: 'flat', blur: 0, rollK: .5 }, o); },
     /* 頭的方向（開鏡頭時才有值）。headRot 是身體要跟著轉的旋轉矩陣，down 表示 y 軸朝下的座標 */
-    head,
+    head, get shade() { return shade; },
     headRot(down) { const cy = cos(head.yaw), sy = sin(head.yaw), cp = cos(head.pitch), sp = sin(head.pitch), cr = cos(head.roll), sr = sin(head.roll);
       const M = rotMul([cr, sr, 0, -sr, cr, 0, 0, 0, 1], rotMul([1, 0, 0, 0, cp, -sp, 0, sp, cp], [cy, 0, sy, 0, 1, 0, -sy, 0, cy])); if (down) for (const i of [1, 3, 5, 7]) M[i] = -M[i]; return M; },
     debug: { arms, get body() { return B; } },
