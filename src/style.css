@@ -15,7 +15,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: calc(20px + env(safe-area-inset-top)) 32px 0;
 }
 .top > * { pointer-events: auto; }
-.brand { display: flex; align-items: center; gap: 12px; justify-self: start; pointer-events: none; }
+.brand { display: flex; align-items: center; gap: 12px; justify-self: start; color: inherit; text-decoration: none; border-radius: 12px; transform-origin: 0 0; transition: transform .8s var(--ease); will-change: transform; }
+.tab-pill { transition: opacity .3s; }
+.home .tab-pill { opacity: 0; }
+.home #again { opacity: 0; pointer-events: none; }
+.home .brand { cursor: default; }
 .brand svg { flex: none; }
 h1 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 700; letter-spacing: .02em; white-space: nowrap; }
 #again { justify-self: end; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; }

@@ -1,13 +1,26 @@
 /* ── 分頁與主迴圈 ── */
-const Scenes = { carve: Carve, find: Find, turn: Turn };
+const Scenes = { carve: Carve, find: Find, shadow: Turn };
 const tabs = [...document.querySelectorAll('[data-tab]')], pill = $('.tab-pill'), pillX = new Spring(0, 260, 24), pillW = new Spring(88, 260, 24);
 let now = null, leaving = null, leaveAt = 0, clock = 0, prev = 0, slow = 0, seen = new Set();
 
 /* 版面一律用畫面實際排出來的大小。平板的網址列收合時視窗高度會變，只靠 resize 事件會漏掉 */
 const view = () => { const r = $('main').getBoundingClientRect(); return [Math.round(r.width) || innerWidth, Math.round(r.height) || innerHeight]; };
+/* 首頁：標題放大在正中央；進入分頁時縮回左上角。用同一個元素做位移和縮放 */
+const brand = $('.brand');
+function placeBrand(snap) {
+  if (snap) brand.style.transition = 'none';
+  if (document.body.classList.contains('home')) { const [W, H] = view(), w = brand.offsetWidth, h = brand.offsetHeight, s = Math.min(2.4, (W - 48) / w); brand.style.transform = `translate(${W / 2 - w * s / 2 - brand.offsetLeft}px,${H * .47 - h * s / 2 - brand.offsetTop}px) scale(${s})`; }
+  else brand.style.transform = '';
+  if (snap) { brand.getBoundingClientRect(); brand.style.transition = ''; }
+}
+function home(snap) {
+  if (now) Scenes[now].root.classList.remove('on'); now = null; leaving = null; Face.clear(); Cam.stop(); document.body.classList.add('home');
+  tabs.forEach((b) => { b.setAttribute('aria-selected', false); b.tabIndex = 0; }); placeBrand(snap); history.replaceState(null, '', location.pathname + location.search);
+}
+brand.onclick = (e) => { e.preventDefault(); if (now) home(); };
 function movePill(snap) { const b = tabs.find((x) => x.dataset.tab === now); pillX.to = b.offsetLeft; pillW.to = b.offsetWidth; if (snap) { pillX.set(pillX.to); pillW.set(pillW.to); } }
 function show(name) {
-  if (name === now) return; const first = !now;
+  if (name === now) return; const first = !now; document.body.classList.remove('home'); placeBrand();
   if (now) { Scenes[now].root.classList.remove('on'); leaving = now; leaveAt = clock + .45; }
   now = name; const s = Scenes[now]; s.resize(...view()); if (!seen.has(now)) { s.reset(); seen.add(now); }
   Face.clear(); if (s.done) Face.show(); else Cam.stop(); s.root.classList.add('on'); if (leaving === now) leaving = null; slow = 0;
@@ -15,22 +28,22 @@ function show(name) {
   history.replaceState(null, '', '#' + now);
 }
 tabs.forEach((b, i) => { b.onclick = () => show(b.dataset.tab); b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = tabs[(i + d + 3) % 3]; n.focus(); show(n.dataset.tab); } }; });
-$('#again').onclick = () => { Face.hide(); Scenes[now].reset(); };
+$('#again').onclick = () => { if (!now) return; Face.hide(); Scenes[now].reset(); };
 document.querySelectorAll('[data-act=ok]').forEach((b) => { b.onclick = () => Scenes[now].confirm(); });
 let lastView = '';
-const refit = () => { const v = view(); if (!now || v.join() === lastView) return; lastView = v.join(); Scenes[now].resize(...v); movePill(true); };
+const refit = () => { const v = view(); if (v.join() === lastView) return; lastView = v.join(); if (!now) { placeBrand(true); return; } Scenes[now].resize(...v); movePill(true); };
 addEventListener('resize', refit); if (window.visualViewport) visualViewport.addEventListener('resize', refit); if (window.ResizeObserver) new ResizeObserver(refit).observe($('main'));
 
 const stats = { ms: [] };
 function loop(ts) {
   const raw = (ts - prev) / 1000; prev = ts; const dt = clamp(raw, .001, .04); clock += dt;
-  const t0 = performance.now(); Scenes[now].frame(dt, clock); if (leaving) { if (clock > leaveAt) leaving = null; }
+  const t0 = performance.now(); if (now) Scenes[now].frame(dt, clock); if (leaving) { if (clock > leaveAt) leaving = null; }
   Face.frame(dt); pillX.step(dt); pillW.step(dt); pill.style.transform = `translateX(${pillX.x}px)`; pill.style.width = pillW.x + 'px';
   stats.ms.push(performance.now() - t0); if (stats.ms.length > 240) stats.ms.shift();
   /* 裝置跟不上時自動降低繪圖解析度，維持順暢 */
-  if (raw > .024 && raw < .2) slow++; else slow = Math.max(0, slow - .5); if (slow > 40) { slow = 0; Scenes[now].lowerQuality(); }
+  if (raw > .024 && raw < .2) slow++; else slow = Math.max(0, slow - .5); if (slow > 40) { slow = 0; if (now) Scenes[now].lowerQuality(); }
   requestAnimationFrame(loop);
 }
-show(Scenes[location.hash.slice(1)] ? location.hash.slice(1) : 'carve');
-document.fonts && document.fonts.ready.then(() => movePill(true));
+if (Scenes[location.hash.slice(1)]) show(location.hash.slice(1)); else home(true);
+document.fonts && document.fonts.ready.then(() => { if (now) movePill(true); else placeBrand(true); });
 requestAnimationFrame((t) => { prev = t; loop(t); });
