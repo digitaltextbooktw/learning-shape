@@ -26,11 +26,11 @@ const Face = (() => {
   const cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.id = 'face'; cv.setAttribute('aria-hidden', 'true'); $('main').insertBefore(cv, $('#cam'));
   const { PI, sin, cos, abs, min, max } = Math, INK = '#1A1A1A', cl = (n, a = -1, b = 1) => max(a, min(b, n));
   const ramp = (x, a, b) => { const u = max(0, min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
-  const open = new Spring(0, 200, 21), fit = new Spring(0, 120, 20), keep = new Spring(1, 120, 20), head = { yaw: 0, pitch: 0, roll: 0 }, arms = [{ lift: 0, angle: 0 }, { lift: 0, angle: 0 }], ptr = { x: 0, y: 0, down: false, last: -5 };
+  const open = new Spring(0, 200, 21), fit = new Spring(0, 120, 20), keep = new Spring(1, 120, 20), head = { yaw: 0, pitch: 0, roll: 0 }, arms = [{ lift: 0, angle: 0 }, { lift: 0, angle: 0 }], ptr = { x: 0, y: 0, down: false, last: -5, move: -5 };
   let W = 0, H = 0, D = 1, on = false, vis = false, B = null, v = {}, grain = null;
   const sec = () => performance.now() / 1000;
-  addEventListener('pointerdown', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; if (e.target.tagName === 'CANVAS') ptr.down = true; }, true);
-  addEventListener('pointermove', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; }, true);
+  addEventListener('pointerdown', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.move = sec(); if (e.target.tagName === 'CANVAS') ptr.down = true; }, true);
+  addEventListener('pointermove', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.move = sec(); }, true);
   for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { if (ptr.down) { ptr.down = false; ptr.last = sec(); } }, true);
   const css = (q, a = 1) => `rgba(${q.map((x) => Math.round(cl(x, 0, 1) * 255)).join(',')},${a})`;
 
@@ -176,11 +176,13 @@ const Face = (() => {
     const t = sec(), L = Cam.live, live = !!L && t - L.seen < .38, running = !!L && L.running, target = L ? L.target : {}, reach = ptr.down || t - ptr.last < .28;
     const ease = (k, n, rate = 15) => { const a = v[k] || 0; return v[k] = a + (n - a) * (1 - Math.exp(-dt * rate)); };
     const U = B.r * .0105, alpha = cl(o * 2.5, 0, 1), appear = cl(o, 0, 1);
-    const roll = ease('r', live ? target.roll || 0 : 0);
-    const yaw = .87 * Math.tanh(ease('yaw', live ? (target.yaw === undefined ? (target.gx || 0) * .55 : target.yaw) : 0, 18) / .83);
-    const pitch = .71 * Math.tanh(ease('pitch', live ? (target.pitch === undefined ? (target.gy || 0) * .45 : target.pitch) : 0, 18) / .82);
+    /* 沒開鏡頭時，身體朝游標或手指的方向轉；兩秒沒動就回到輕輕晃動（與原模組相同） */
+    const focus = t - ptr.move < 2, mx = focus ? cl((ptr.x - B.x) / (B.r * 1.7)) : REDUCED ? 0 : sin(t * .9) * .07, my = focus ? cl((ptr.y - B.y) / (B.r * 1.7)) : 0;
+    const roll = ease('r', live ? target.roll || 0 : REDUCED ? 0 : .027 * sin(t * 1.5));
+    const yaw = .87 * Math.tanh(ease('yaw', live ? (target.yaw === undefined ? (target.gx || 0) * .55 : target.yaw) : running ? 0 : mx * .74, live ? 18 : 9) / .83);
+    const pitch = .71 * Math.tanh(ease('pitch', live ? (target.pitch === undefined ? (target.gy || 0) * .45 : target.pitch) : running ? 0 : my * .68, live ? 18 : 9) / .82);
     /* 沒開鏡頭時，眼睛看著手指 */
-    const dx = ptr.x - B.x, dy = ptr.y - B.y, l = Math.hypot(dx, dy) || 1, m = min(1, l / 260) * 1.6;
+    const dx = ptr.x - B.x, dy = ptr.y - B.y, l = Math.hypot(dx, dy) || 1, m = min(1, l / 260) * .7;
     head.yaw = yaw; head.pitch = pitch; head.roll = roll;
     const lx = ease('lx', running ? 0 : dx / l * m, 9), ly = ease('ly', running ? 0 : dy / l * m, 9), gx = sin(yaw) + lx, gy = sin(pitch) + ly;
 
