@@ -38,13 +38,13 @@ function lipGap(p,ratio){
 }
 let lastVideoTime=-1
 let stream,face,hand,models,session=0
-let worker,job
+let worker,job,workerReady=false
 async function startHands(){
  if(!globalThis.Worker||!globalThis.OffscreenCanvas||!globalThis.createImageBitmap)return false
  return new Promise(resolve=>{
    let timer
    function fallback(){
-     clearTimeout(timer);worker?.terminate();worker=null;job=null
+     clearTimeout(timer);worker?.terminate();worker=null;job=null;workerReady=false
      resolve(false)
    }
    try{
@@ -52,11 +52,11 @@ async function startHands(){
      worker.onerror=fallback
      worker.onmessage=({data})=>{
        if(data.failed)return fallback()
-       if(data.ready){clearTimeout(timer);resolve(true);return}
+       if(data.ready){clearTimeout(timer);workerReady=true;resolve(true);return}
        const sample=job;job=null
        if(sample&&sample.id===session)applyHands(data,sample)
      }
-     timer=setTimeout(fallback,9000)
+     timer=setTimeout(fallback,45000)
      worker.postMessage({})
    }catch{fallback()}
  })
@@ -67,12 +67,13 @@ function applyHands(data,{p,ratio,time}){
 function sampleHands(id,p){
  if(job)return
  const sample={id,p,ratio:video.videoHeight/video.videoWidth,time:performance.now()}
+ if(worker&&!workerReady)return
  if(worker){
    job=sample
    createImageBitmap(video).then(bitmap=>{
      if(id!==session||!worker){bitmap.close();job=null;return}
      worker.postMessage({bitmap,time:sample.time},[bitmap])
-   }).catch(()=>{worker?.terminate();worker=null;job=null})
+   }).catch(()=>{worker?.terminate();worker=null;job=null;workerReady=false;handLoading=false})
  }else if(hand){
    applyHands(hand.detectForVideo(video,sample.time),sample)
  }else if(!handLoading){
@@ -87,8 +88,12 @@ async function loadModels(){
  const options=name=>({baseOptions:{modelAssetPath:here('./'+name+'.task')},runningMode:'VIDEO'})
  face=await FaceLandmarker.createFromOptions(files,{...options('face'),outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true})
  makeHand=()=>HandLandmarker.createFromOptions(files,{...options('hand'),numHands:2,minHandDetectionConfidence:.40,minHandPresenceConfidence:.42})
- if(!await startHands())hand=await makeHand()
+ // 臉先開始跑，手部模型在背景載入，載好再接上
+ handLoading=true
+ startHands().then(ok=>ok?null:makeHand().then(value=>{hand=value})).catch(()=>{handLoading=false})
 }
+// 鏡頭按鈕一出現就先下載模型，按下去時不用再等
+export function preload(){models??=loadModels().catch(e=>{models=null;throw e});models.catch(()=>{})}
 export function stop(msg=''){
  session++;live.target.open=0;expression(0,0);resetEyes();live.target.face=null;live.running=false;live.simple=false
  stream?.getTracks().forEach(a=>a.stop());video.srcObject=null;live.hands=[];live.seen=-10
