@@ -143,11 +143,10 @@ const Find = (() => {
       /* 離開桌面的高度，用一片平的影子表示 */
       const up = Math.max(0, p.Z.x / p.s - 1) * (state === 'done' ? 0 : 1); gl.clear(gl.DEPTH_BUFFER_BIT); if (up > .02) draw(p, p.X.x + up * 9, p.Y.x + up * 15, 0, p.Z.x, p.R, 1);
       const Rr = state === 'done' ? rotMul(Face.headRot(true), p.R) : p.R; gl.clear(gl.DEPTH_BUFFER_BIT); draw(p, p.X.x, p.Y.x, 0, p.Z.x, Rr, 0);
-      if (state === 'done') { const ex = p.S.ex * p.flip * .8, ey = p.S.ey * .8, z = p.Z.x; const q = clamp(p.sq.x, .75, 1.25), rim = p.S.rim, poly = new Float32Array(rim.length * 2), T = p.S.T;
-        /* 轉動後的輪廓：每個方向取鼓起來的面投影最遠的那一圈 */
-        rim.forEach(([x, y], i) => { const fx = x * p.flip, ax = Rr[0] * fx + Rr[1] * y, ay = Rr[3] * fx + Rr[4] * y, l = Math.hypot(ax, ay) || 1; let bx = ax, by = ay, bd = l;
-          for (const [k, zz] of RING) for (const sg of [1, -1]) { const X = ax * k + Rr[2] * zz * T * sg, Y = ay * k + Rr[5] * zz * T * sg, d = (X * ax + Y * ay) / l; if (d > bd) { bd = d; bx = X; by = Y; } }
-          poly[i * 2] = p.X.x + bx * z * (2 - q); poly[i * 2 + 1] = p.Y.x + by * z * q; });
+      if (state === 'done') { const ex = p.S.ex * p.flip * .8, ey = p.S.ey * .8, z = p.Z.x; const q = clamp(p.sq.x, .75, 1.25), rim = p.S.rim, C = RING.length * 2 + 1, poly = p.poly || (p.poly = new Float32Array(rim.length * C * 2)), T = p.S.T;
+        /* 轉動後的輪廓：把鼓起來的每一圈都投影到畫面上交給 Face，由它取外框。只挑單一圈的話，轉到接近側面時輪廓會塌成一條 */
+        let o = 0; const put = (X, Y) => { poly[o++] = p.X.x + X * z * (2 - q); poly[o++] = p.Y.x + Y * z * q; };
+        for (const [x, y] of rim) { const fx = x * p.flip, ax = Rr[0] * fx + Rr[1] * y, ay = Rr[3] * fx + Rr[4] * y; put(ax, ay); for (const [k, zz] of RING) for (const sg of [1, -1]) put(ax * k + Rr[2] * zz * T * sg, ay * k + Rr[5] * zz * T * sg); }
         const ez = T * .7 * (p.R[8] < 0 ? -1 : 1), bx = p.X.x + (p.R[0] * ex + p.R[1] * ey) * z, by = p.Y.x + (p.R[3] * ex + p.R[4] * ey) * z;
         Face.place(bx, by, p.S.half * z * .92 * p.S.fs, { poly, color: p.c2, lit: p.c, mode: 'flat', ox: p.X.x + (Rr[0] * ex + Rr[1] * ey + Rr[2] * ez) * z - bx, oy: p.Y.x + (Rr[3] * ex + Rr[4] * ey + Rr[5] * ez) * z - by, rollK: 1 }); }
       gl.bindVertexArray(null);

@@ -180,10 +180,9 @@ const Turn = (() => {
         const a = G.ax, x = unit(a[2], 0, -a[0]), y = [a[1] * x[2] - a[2] * x[1], a[2] * x[0] - a[0] * x[2], a[0] * x[1] - a[1] * x[0]], A = [x[0], y[0], a[0], x[1], y[1], a[1], x[2], y[2], a[2]], sink = (1 - rm) * 3.2, Lp = [G.L[0], G.L[1] - sink, G.L[2]], ink = [.13, .13, .135], up = [1, 0, 0, 0, 0, 1, 0, -1, 0];
         put(HEAD, A, Lp, 1, ink, 0, .8); put(LENS, A, Lp, 1, [1, 1, .9], 1, 0); const ph = G.L[1] - G.fl - .1; put(POLE, [1, 0, 0, 0, 0, ph, 0, -1, 0], [Lp[0] - a[0] * .2, G.fl - sink, Lp[2] - a[2] * .2], 1, ink, 0, .5); put(BASE, up, [Lp[0] - a[0] * .2, G.fl - sink, Lp[2] - a[2] * .2], 1, ink, 0, .5);
       }
-      gl.bindVertexArray(null); table.draw(); if (state === 'done' && ready) { const Hd = bodyH, rim = eye.rim2, T = eye.T * bodyK, poly = new Float32Array(rim.length * 2), sx = ws.x, sy = ws.x * wt.x, ox0 = wx.x + eye.c[0] * sx, oy0 = wy.x - eye.c[1] * sy;
-        rim.forEach(([x, y], i) => { const ax = Hd[0] * x + Hd[1] * y, ay = Hd[3] * x + Hd[4] * y, l = Math.hypot(ax, ay) || 1; let bx = ax, by = ay, bd = l;
-          for (const [q, zz] of RING) for (const sg of [1, -1]) { const X = ax * q + Hd[2] * zz * T * sg, Y = ay * q + Hd[5] * zz * T * sg, d = (X * ax + Y * ay) / l; if (d > bd) { bd = d; bx = X; by = Y; } }
-          poly[i * 2] = ox0 + bx * sx; poly[i * 2 + 1] = oy0 - by * sy; });
+      gl.bindVertexArray(null); table.draw(); if (state === 'done' && ready) { const Hd = bodyH, rim = eye.rim2, T = eye.T * bodyK, C = RING.length * 2 + 1, poly = new Float32Array(rim.length * C * 2), sx = ws.x, sy = ws.x * wt.x, ox0 = wx.x + eye.c[0] * sx, oy0 = wy.x - eye.c[1] * sy;
+        let o = 0; const put = (X, Y) => { poly[o++] = ox0 + X * sx; poly[o++] = oy0 - Y * sy; };
+        for (const [x, y] of rim) { const ax = Hd[0] * x + Hd[1] * y, ay = Hd[3] * x + Hd[4] * y; put(ax, ay); for (const [q, zz] of RING) for (const sg of [1, -1]) put(ax * q + Hd[2] * zz * T * sg, ay * q + Hd[5] * zz * T * sg); }
         const ex = eye.ex - eye.c[0], ey = eye.ey - eye.c[1], ez = eye.T * .7 * bodyK, bx = ox0 + ex * sx, by = oy0 - ey * sy;
         Face.place(bx, by, Math.min(ws.x * eye.w * 1.55, Math.min(W, H) * .24), { poly, color: col2, lit: col, mode: 'flat', ox: (Hd[0] * ex + Hd[1] * ey + Hd[2] * ez - ex) * sx, oy: -(Hd[3] * ex + Hd[4] * ey + Hd[5] * ez - ey) * sy, rollK: 1 }); }
     },

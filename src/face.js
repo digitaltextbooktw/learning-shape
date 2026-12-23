@@ -189,9 +189,17 @@ const Face = (() => {
 
     let body = null;
     if (B.poly) {
-      const P = B.poly, n = P.length / 2, path = new Path2D(); let cx = 0, cy = 0, far = 0;
-      for (let i = 0; i < n; i++) { if (i) path.lineTo(P[i * 2], P[i * 2 + 1]); else path.moveTo(P[0], P[1]); cx += P[i * 2]; cy += P[i * 2 + 1]; } path.closePath(); cx /= n; cy /= n;
-      for (let i = 0; i < n; i++) far = max(far, Math.hypot(P[i * 2] - cx, P[i * 2 + 1] - cy));
+      const P = B.poly, n = P.length / 2; let path = new Path2D(), cx = 0, cy = 0, far = 0, E = null; const K = 180;
+      if (B.lit) { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < n; i++) { const x = P[i * 2], y = P[i * 2 + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } cx = (x0 + x1) / 2; cy = (y0 + y1) / 2; far = Math.hypot(x1 - x0, y1 - y0) / 2; }
+      else { for (let i = 0; i < n; i++) { if (i) path.lineTo(P[i * 2], P[i * 2 + 1]); else path.moveTo(P[0], P[1]); cx += P[i * 2]; cy += P[i * 2 + 1]; } path.closePath(); cx /= n; cy /= n;
+        for (let i = 0; i < n; i++) far = max(far, Math.hypot(P[i * 2] - cx, P[i * 2 + 1] - cy)); }
+      if (B.lit) {
+        /* 平塗的身體：傳進來的是鼓起來的每一圈投影後的點，順序不固定。先整理成乾淨的外框（各方向的最遠點、相鄰切線的交點，與數位化身的 volume() 相同），身體、亮面、手臂的起點、臉的位置都用這一份 */
+        const rr = new Float32Array(K); E = new Float32Array(K * 2); path = new Path2D();
+        for (let j = 0; j < K; j++) { const a = j * PI * 2 / K, ux = cos(a), uy = sin(a); let h = -1e9; for (let i = 0, m = n * 2; i < m; i += 2) { const d = (P[i] - cx) * ux + (P[i + 1] - cy) * uy; if (d > h) h = d; } rr[j] = h; }
+        for (let j = 0; j < K; j++) { const k = (j + 1) % K, a = j * PI * 2 / K, a2 = k * PI * 2 / K, ax = cos(a), ay = sin(a), ux = cos(a2), uy = sin(a2), det = ax * uy - ay * ux; E[j * 2] = (rr[j] * uy - rr[k] * ay) / det; E[j * 2 + 1] = (ax * rr[k] - ux * rr[j]) / det; path.lineTo(cx + E[j * 2], cy + E[j * 2 + 1]); }
+        path.closePath();
+      }
       body = { path, cx, cy, far };
       c.save(); c.globalAlpha = alpha;
       /* 地上的影子（與數位化身相同：身體最低點下方的一片淡橢圓） */
@@ -200,9 +208,9 @@ const Face = (() => {
       if (B.lit) { /* 身體的明暗照數位化身的畫法：整片先塗暗面色，亮面是輪廓在背光那一側往內收的形狀。光固定在左上，臉朝哪邊，亮面就往哪邊移；手是暗面色，從身體後面伸出來 */
         c.fillStyle = css(B.color); c.fill(path); c.clip(path);
         const dx0 = cos(1.02) - 1.65 * sin(yaw), dy0 = sin(1.02) - .85 * sin(pitch), len = Math.hypot(dx0, dy0) || 1, dx = dx0 / len, dy = dy0 / len, band = cl(.31 * len, 0, .54); let left = 1e9, right = -1e9;
-        for (let i = 0; i < n; i++) { const u = dy * (P[i * 2] - cx) - dx * (P[i * 2 + 1] - cy); left = min(left, u); right = max(right, u); }
+        for (let j = 0; j < K; j++) { const u = dy * E[j * 2] - dx * E[j * 2 + 1]; left = min(left, u); right = max(right, u); }
         const mid = (left + right) / 2, hw = (right - left) / 2 || 1; c.beginPath();
-        for (let i = 0; i < n; i++) { const x = P[i * 2] - cx, y = P[i * 2 + 1] - cy, u = dy * x - dx * y, w = dx * x + dy * y, k = 1 - band + band * Math.pow(cl((u - mid) / hw), 4), z = w > 0 ? w * k : w; c.lineTo(cx + dy * u + dx * z, cy - dx * u + dy * z); }
+        for (let j = 0; j < K; j++) { const x = E[j * 2], y = E[j * 2 + 1], u = dy * x - dx * y, w = dx * x + dy * y, k = 1 - band + band * Math.pow(cl((u - mid) / hw), 4), z = w > 0 ? w * k : w; c.lineTo(cx + dy * u + dx * z, cy - dx * u + dy * z); }
         c.closePath(); c.fillStyle = css(B.lit); c.fill(); c.restore(); c.save(); }
       c.globalAlpha = 1; c.globalCompositeOperation = 'destination-out';
       if (B.lit) {} else if (B.mode === 'flat') { /* 平塗的身體：手只留在輪廓外面 */ c.translate(cx, cy); c.scale(.988, .988); c.translate(-cx, -cy); c.fill(path); }
@@ -226,7 +234,7 @@ const Face = (() => {
     fit.to = up; fit.step(dt);
     /* 臉跟著頭的方向在身體上移動，碰到輪廓就停 */
     const gap = 17 + 10 * cos(yaw), ox = B.ox === undefined ? sin(yaw) * B.r * .15 : B.ox, oy = B.oy === undefined ? sin(pitch) * B.r * .1 : B.oy, fy = B.y + (12 - fit.x) * U; let k = 1;
-    if (body) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); const ok = (q) => [[-gap - 17, -12], [gap + 17, -12], [0, 27]].every(([a, b]) => c.isPointInPath(body.path, B.x + ox * q + a * U, fy + oy * q + b * U)); while (k > 0 && !ok(k)) k -= .125; c.restore(); }
+    if (body) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); const ok = (q) => [[-gap - 22, -12], [gap + 22, -12], [-gap, -34], [gap, -34], [-gap, 10], [gap, 10], [0, 27]].every(([a, b]) => c.isPointInPath(body.path, B.x + ox * q + a * U, fy + oy * q + b * U)); while (k > 0 && !ok(k)) k -= .125; c.restore(); }
     keep.to = max(0, k); keep.step(dt);
     c.save(); c.globalAlpha = alpha; c.translate(B.x + ox * keep.x, fy + oy * keep.x); c.rotate((B.tilt || 0) + roll * B.rollK); c.scale(U, U);
     for (const i of [-1, 1]) { c.save(); c.translate(i * gap, -12); drawEye(i, f, gx, gy, INK); c.restore(); }
