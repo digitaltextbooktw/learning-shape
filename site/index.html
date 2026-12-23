@@ -824,7 +824,7 @@ const Find = (() => {
   const onFocus = (x, y) => focus && Math.hypot(x - focus.X.x, y - focus.Y.x) < focus.S.half * focus.Z.x * 1.05;
   pointers(cv, {
     down(p, n) {
-      if (n > 1) return; if (state === 'done') { if (onFocus(p.x, p.y)) poke(focus); return; }
+      if (n > 1) return; if (state === 'done') return;
       const f = onFocus(p.x, p.y) ? focus : null, b = f ? null : bodyAt(p.x, p.y, 10); down = { x: p.x, y: p.y, t: performance.now(), far: 0, f, b }; last = performance.now(); cv.style.cursor = 'grabbing';
       if (f) { f.held = true; f.w = [0, 0]; }
       else if (b) { const c = b.body; grab = Constraint.create({ pointA: { x: p.x, y: p.y }, bodyB: c, pointB: { x: p.x - c.position.x, y: p.y - c.position.y }, length: 0, stiffness: .055, damping: .1 }); Composite.add(engine.world, grab); }
@@ -839,7 +839,7 @@ const Find = (() => {
     up(p, n, cancel) {
       if (!down) return; const tap = !cancel && down.far < 9 && performance.now() - down.t < 500, d = down; down = null; cv.style.cursor = '';
       if (grab) { Composite.remove(engine.world, grab); grab = null; } if (broom) { Composite.remove(engine.world, broom); broom = null; }
-      if (d.f) { d.f.held = false; if (performance.now() - last > 80) d.f.w = [0, 0]; if (tap) poke(d.f); }
+      if (d.f) { d.f.held = false; if (performance.now() - last > 80) d.f.w = [0, 0]; }
       else if (tap && state === 'find') { if (d.b && d.b.mode === 'pile') pick(d.b); else if (focus) drop(focus); }
     },
     hover(p) { if (!p) { hover = null; return; } if (state === 'done') return; const f = onFocus(p.x, p.y); hover = f ? null : bodyAt(p.x, p.y); cv.style.cursor = f || hover ? 'grab' : ''; },
