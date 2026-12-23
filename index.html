@@ -185,18 +185,18 @@ function icosphere(sub) {
   return { n: P.length, dir, idx: new Uint16Array(F) };
 }
 /* 依半徑算平滑法線 */
-function normalsOf(mesh, r) {
-  const { n, dir, idx } = mesh, N = new Float32Array(n * 3);
-  const p = (i, k) => dir[i * 3 + k] * r[i];
-  for (let i = 0; i < idx.length; i += 3) {
-    const a = idx[i], b = idx[i + 1], c = idx[i + 2];
-    const ux = p(b, 0) - p(a, 0), uy = p(b, 1) - p(a, 1), uz = p(b, 2) - p(a, 2), vx = p(c, 0) - p(a, 0), vy = p(c, 1) - p(a, 1), vz = p(c, 2) - p(a, 2);
+/* 法線：normalsAcc 累加一段三角形，normalsEnd 收尾，分開是為了能分幾格算 */
+function normalsAcc(mesh, r, N, i0, i1) {
+  const { dir, idx } = mesh;
+  for (let i = i0; i < i1; i += 3) {
+    const a = idx[i], b = idx[i + 1], c = idx[i + 2], a3 = a * 3, b3 = b * 3, c3 = c * 3, ra = r[a], rb = r[b], rc = r[c];
+    const ax = dir[a3] * ra, ay = dir[a3 + 1] * ra, az = dir[a3 + 2] * ra, ux = dir[b3] * rb - ax, uy = dir[b3 + 1] * rb - ay, uz = dir[b3 + 2] * rb - az, vx = dir[c3] * rc - ax, vy = dir[c3 + 1] * rc - ay, vz = dir[c3 + 2] * rc - az;
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
-    for (const q of [a, b, c]) { N[q * 3] += x; N[q * 3 + 1] += y; N[q * 3 + 2] += z; }
+    N[a3] += x; N[a3 + 1] += y; N[a3 + 2] += z; N[b3] += x; N[b3 + 1] += y; N[b3 + 2] += z; N[c3] += x; N[c3 + 1] += y; N[c3 + 2] += z;
   }
-  for (let i = 0; i < n; i++) { const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; N[i * 3] /= l; N[i * 3 + 1] /= l; N[i * 3 + 2] /= l; }
-  return N;
 }
+function normalsEnd(N) { for (let i = 0; i < N.length; i += 3) { const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; } return N; }
+function normalsOf(mesh, r) { const N = new Float32Array(mesh.n * 3); normalsAcc(mesh, r, N, 0, mesh.idx.length); return normalsEnd(N); }
 const lump = (x, y, z, c, w) => Math.exp((x * c[0] + y * c[1] + z * c[2] - 1) / w);
 const unit = (x, y, z) => { const l = Math.hypot(x, y, z); return [x / l, y / l, z / l]; };
 
@@ -322,7 +322,7 @@ const Face = (() => {
   const { PI, sin, cos, abs, min, max } = Math, INK = '#1A1A1A', cl = (n, a = -1, b = 1) => max(a, min(b, n));
   const ramp = (x, a, b) => { const u = max(0, min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
   const open = new Spring(0, 200, 21), fit = new Spring(0, 120, 20), keep = new Spring(1, 120, 20), head = { yaw: 0, pitch: 0, roll: 0 }, arms = [{ lift: 0, angle: 0 }, { lift: 0, angle: 0 }], ptr = { x: 0, y: 0, down: false, last: -5, move: -5 };
-  let W = 0, H = 0, D = 1, on = false, vis = false, B = null, v = {}, grain = null;
+  let W = 0, H = 0, D = 1, on = false, shownAt = 0, vis = false, B = null, v = {}, grain = null;
   const sec = () => performance.now() / 1000;
   addEventListener('pointerdown', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.move = sec(); if (e.target.tagName === 'CANVAS') ptr.down = true; }, true);
   addEventListener('pointermove', (e) => { ptr.x = e.clientX; ptr.y = e.clientY; ptr.move = sec(); }, true);
@@ -472,10 +472,11 @@ const Face = (() => {
     const ease = (k, n, rate = 15) => { const a = v[k] || 0; return v[k] = a + (n - a) * (1 - Math.exp(-dt * rate)); };
     const U = B.r * .0105, alpha = cl(o * 2.5, 0, 1), appear = cl(o, 0, 1);
     /* 沒開鏡頭時，身體朝游標或手指的方向轉；兩秒沒動就回到輕輕晃動（與原模組相同） */
-    const focus = t - ptr.move < 2, mx = focus ? cl((ptr.x - B.x) / (B.r * 1.7)) : REDUCED ? 0 : sin(t * .9) * .07, my = focus ? cl((ptr.y - B.y) / (B.r * 1.7)) : 0;
+    /* 臉出現之前的游標位置不算，出現後跟隨的速度慢慢加上來，身體才不會一出場就甩頭 */
+    const focus = t - ptr.move < 2 && ptr.move > shownAt, fr = 9 * (.25 + .75 * cl((t - shownAt) / 1.2, 0, 1)), mx = focus ? cl((ptr.x - B.x) / (B.r * 1.7)) : REDUCED ? 0 : sin(t * .9) * .07, my = focus ? cl((ptr.y - B.y) / (B.r * 1.7)) : 0;
     const roll = ease('r', live ? target.roll || 0 : REDUCED ? 0 : .027 * sin(t * 1.5));
-    const yaw = .87 * Math.tanh(ease('yaw', live ? (target.yaw === undefined ? (target.gx || 0) * .55 : target.yaw) : running ? 0 : mx * .74, live ? 18 : 9) / .83);
-    const pitch = .71 * Math.tanh(ease('pitch', live ? (target.pitch === undefined ? (target.gy || 0) * .45 : target.pitch) : running ? 0 : my * .68, live ? 18 : 9) / .82);
+    const yaw = .87 * Math.tanh(ease('yaw', live ? (target.yaw === undefined ? (target.gx || 0) * .55 : target.yaw) : running ? 0 : mx * .74, live ? 18 : fr) / .83);
+    const pitch = .71 * Math.tanh(ease('pitch', live ? (target.pitch === undefined ? (target.gy || 0) * .45 : target.pitch) : running ? 0 : my * .68, live ? 18 : fr) / .82);
     /* 沒開鏡頭時，眼睛看著手指 */
     const dx = ptr.x - B.x, dy = ptr.y - B.y, l = Math.hypot(dx, dy) || 1, m = min(1, l / 260) * .7;
     head.yaw = yaw; head.pitch = pitch; head.roll = roll;
@@ -520,7 +521,7 @@ const Face = (() => {
   }
   return {
     frame, look: ptr,
-    show() { on = true; open.to = 1; Cam.show(true); },
+    show() { on = true; shownAt = sec(); open.to = 1; Cam.show(true); },
     hide() { on = false; open.to = 0; Cam.show(false); },
     clear() { on = false; open.set(0); B = null; v = {}; keep.set(1); head.yaw = head.pitch = head.roll = 0; arms.forEach((a) => { a.lift = 0; }); this.dock(false); },
     dock(s) { Cam.dock.classList.toggle('on', s && Cam.ok); },
@@ -545,7 +546,8 @@ const Carve = (() => {
     ['#F3F1F1', '#F3E1E4', '#F0E9EE', '#8C7A88', '#F8C6D0', '#D91A58', '#F7EDB4', '#FFE6EA'],
     ['#D3DDE6', '#EFE6F0', '#E8EEF3', '#6E7D97', '#F3EEDC', '#8FDCE4', '#C79FF0', '#FFD3EA'],
   ];
-  let stone = -1, W = 1, H = 1, scale = 1, cx = 0, cy = 0, R = rotI(), av = [0, 0], mode = null, state = 'find', cuts = 0, cutN = 0, touched = false, table, dirty = true, silR = null, lastMove = 0, spinAcc = 0, sp = 0, knife = null, ka = 0, kl = [0, 0, 0, 0], capI = 0, idle = 0, ptr = null, hov = null, planes = [];
+  let stone = -1, W = 1, H = 1, scale = 1, cx = 0, cy = 0, R = rotI(), av = [0, 0], mode = null, state = 'find', cuts = 0, cutN = 0, touched = false, table, dirty = true, silR = null, lastMove = 0, spinAcc = 0, sp = 0, knife = null, ka = 0, kl = [0, 0, 0, 0], capI = 0, idle = 0, ptr = null, hov = null, planes = [], jobs = [];
+  const jobMs = [];
   const reveal = new Spring(0, 34, 11), size = new Spring(0, 70, 11), lift = new Spring(0, 60, 14);
   /* 刀：跟著手指或游標，沒人動的時候自己示範一刀 */
   const blade = document.createElement('div'); blade.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .18s;will-change:transform';
@@ -618,7 +620,7 @@ const Carve = (() => {
     const faces = Array.from({ length: 15 }, (_, i) => { const y = 1 - (i + .5) / 15 * 2, q = Math.sqrt(1 - y * y), a = i * 2.39996 + stone; return [unit(Math.cos(a) * q + (r() - .5) * .5, y + (r() - .5) * .5, Math.sin(a) * q + (r() - .5) * .5), .93 + r() * .13]; });
     for (let i = 0, j = 0; i < mesh.n; i++, j += 3) { const x = mesh.dir[j], y = mesh.dir[j + 1], z = mesh.dir[j + 2]; let s = 0; for (const [f, h] of faces) s += Math.exp(17 * (x * f[0] + y * f[1] + z * f[2]) / h); outer[i] = 17 / Math.log(s) * 1.05; }
     blur(outer, 5); upload(4, outer); planes = []; const N = normalsOf(mesh, outer); upload(2, N); pn.set(N); upload(3, pn);
-    R = rotDrag(rotI(), .3, .12); av = [0, 0]; cuts = 0; cutN = 0; touched = false; knife = null; ka = 0; mode = null; idle = 0; state = 'find'; for (const c of caps) c.life = 9;
+    R = rotDrag(rotI(), .3, .12); av = [0, 0]; cuts = 0; cutN = 0; touched = false; knife = null; ka = 0; mode = null; idle = 0; jobs = []; state = 'find'; for (const c of caps) c.life = 9;
     rad.set(outer); tr.set(outer); ft.fill(0); cur.fill(0);
     dirty = true; reveal.set(0); size.set(REDUCED ? 1 : .55); size.to = 1; dock.classList.remove('on'); table && table.svg.classList.remove('off');
   }
@@ -675,18 +677,19 @@ const Carve = (() => {
   function confirm() {
     if (state !== 'find') return; state = 'done'; dock.classList.remove('on'); table.svg.classList.add('off'); av = [0, 0]; knife = null; mode = null; rad.set(tr); cur.set(ft);
     /* 保留削出來的形狀，只把稜線磨順 */
-    soft.set(tr); blur(soft, 5); upload(3, normalsOf(mesh, soft)); silhouette(mesh, soft, R, silD); dirty = true; reveal.to = 1; size.v += 1.6; setTimeout(() => state === 'done' && Face.show(), REDUCED ? 100 : 850);
+    /* 這些計算分到接下來幾格做，按下去的那一格才不會頓 */
+    soft.set(tr); jobs = [0, 1, 2, 3, 4].map(() => () => blur(soft, 1)); const NS = new Float32Array(mesh.n * 3), L = mesh.idx.length, q = Math.ceil(L / 9) * 3; for (let i = 0; i < L; i += q) jobs.push(() => normalsAcc(mesh, soft, NS, i, Math.min(L, i + q))); jobs.push(() => upload(3, normalsEnd(NS)), () => { silhouette(mesh, soft, R, silD); silS.k = null; dirty = true; reveal.to = 1; size.v += 1.6; }); setTimeout(() => state === 'done' && Face.show(), REDUCED ? 100 : 850);
   }
   const m3 = (m) => [m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]];
   return {
     root, reset: build, confirm, get done() { return state === 'done'; },
-    debug: { get R() { return R; }, get cuts() { return cuts; } },
+    debug: { jobMs, get R() { return R; }, get cuts() { return cuts; } },
     resize(w, h) { W = w; H = h; scale = Math.min(w * .35, h * .265); cx = w / 2; cy = h * (w < 760 ? .47 : .45); alloc(); table.place(cx, cy + scale * 1.2, scale * 1.14); },
     lowerQuality() { if (quality > .55) { quality *= .8; alloc(); } },
     frame(dt, t) {
       /* 完成後如果會碰到下面的鏡頭按鈕，就整顆往上移 */
       lift.to = state === 'done' ? Math.min(0, H - 118 - scale * 1.15 - cy) : 0; const cyv = cy + lift.step(dt);
-      const D = STONES[stone];
+      const D = STONES[stone]; if (jobs.length) { const t0 = performance.now(); jobs.shift()(); jobMs.push(+(performance.now() - t0).toFixed(1)); }
       if (state === 'find' && !mode) { if (!touched && !REDUCED) turn(.16 * dt * Math.cos(t * .6), 0); if (av[0] || av[1]) { turn(av[0] * dt, av[1] * dt); const f = Math.exp(-dt * 2.8); av = av.map((v) => Math.abs(v) < .01 ? 0 : v * f); } }
       if (mode === 'turn' && performance.now() - lastMove > 60) av = av.map((v) => v * .8);
       sp = lerp(sp, clamp(spinAcc / Math.max(dt, .004) / 2.4), damp(6, dt)); spinAcc = 0; size.step(dt); const rv = clamp(reveal.step(dt), 0, 1.06); if (!knife) ka = Math.max(0, ka - dt * 3.2);
@@ -857,7 +860,7 @@ const Find = (() => {
       const p = focus; if (!p) { gl.bindVertexArray(null); return; }
       if (state === 'done') place(); p.X.step(dt); p.Y.step(dt); p.Z.step(dt);
       if (!p.held) { /* 順著慣性翻，慢下來時落回最近的一面 */
-        p.R = rotDrag(p.R, p.w[0] * dt, p.w[1] * dt); const e = Math.exp(-dt * 2.4); p.w[0] *= e; p.w[1] *= e; const sg = p.R[8] >= 0 ? 1 : -1, pull = 46 * (state === 'done' ? 1 : smooth(6, 1, Math.hypot(...p.w))); p.w[0] -= sg * p.R[2] * pull * dt; p.w[1] -= sg * p.R[5] * pull * dt; const g = Math.exp(-dt * 4 * smooth(6, 1, Math.hypot(...p.w))); p.w[0] *= g; p.w[1] *= g;
+        p.R = rotDrag(p.R, p.w[0] * dt, p.w[1] * dt); const e = Math.exp(-dt * 2.4); p.w[0] *= e; p.w[1] *= e; const sg = p.R[8] >= 0 ? 1 : -1, pull = 46 * (state === 'done' ? 1 : smooth(6, 1, Math.hypot(...p.w))); p.w[0] -= sg * p.R[2] * pull * dt; p.w[1] -= sg * p.R[5] * pull * dt; const g = Math.exp(-dt * 4 * smooth(6, 1, Math.hypot(...p.w))); p.w[0] *= g; p.w[1] *= g; /* 確定後轉回正面：多一點阻尼，一次到位 */ if (state === 'done') { const h = Math.exp(-dt * 7); p.w[0] *= h; p.w[1] *= h; }
       }
       /* 離開桌面的高度，用一片平的影子表示 */
       const up = Math.max(0, p.Z.x / p.s - 1) * (state === 'done' ? 0 : 1); gl.clear(gl.DEPTH_BUFFER_BIT); if (up > .02) draw(p, p.X.x + up * 9, p.Y.x + up * 15, 0, p.Z.x, p.R, 1);
