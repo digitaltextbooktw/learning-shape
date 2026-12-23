@@ -290,7 +290,10 @@ const Cam = {
   show(on) { this.dock.classList.toggle('on', on && this.ok); if (!on) { this.stop(); this.ui.info(''); } else if (this.ok && !this.file) this.load().then((m) => m.preload()).catch(() => {}); },
   stop() { if (this.mod && this.mod.live.running) this.mod.stop(); },
 };
-Cam.init(); setTimeout(() => Cam.warm(), 1200);
+Cam.init();
+/* 進站 3 秒後才在背景啟動模型；手指正按著畫面就等放開，舊裝置操作時不會頓 */
+{ let held = 0; addEventListener('pointerdown', () => { held++; }, true); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { held = Math.max(0, held - 1); }, true);
+  const go = () => { if (held) setTimeout(go, 400); else Cam.warm(); }; setTimeout(go, 3000); }
 
 const Face = (() => {
   const cv = document.createElement('canvas'), c = cv.getContext('2d'); cv.id = 'face'; cv.setAttribute('aria-hidden', 'true'); $('main').insertBefore(cv, $('#cam'));
