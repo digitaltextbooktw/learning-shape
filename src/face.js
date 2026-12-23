@@ -194,9 +194,18 @@ const Face = (() => {
       for (let i = 0; i < n; i++) far = max(far, Math.hypot(P[i * 2] - cx, P[i * 2 + 1] - cy));
       body = { path, cx, cy, far };
       c.save(); c.globalAlpha = alpha;
-      for (const i of [-1, 1]) arm(i, L ? L.hands.find((h) => h.side === i && t - h.time < .27) : null, reach && (ptr.x < cx ? -1 : 1) === i, dt, t, body, U * 1.25);
+      /* 地上的影子（與數位化身相同：身體最低點下方的一片淡橢圓） */
+      if (B.lit) { let base = -1e9; for (let i = 0; i < n; i++) base = max(base, P[i * 2 + 1]); c.beginPath(); c.ellipse(cx, base + 5 * U, 65 * U, 4.5 * U, 0, 0, PI * 2); c.fillStyle = 'rgba(0,0,0,.063)'; c.fill(); }
+      for (const i of [-1, 1]) arm(i, L ? L.hands.find((h) => h.side === i && t - h.time < .27) : null, reach && (ptr.x < cx ? -1 : 1) === i, dt, t, body, U);
+      if (B.lit) { /* 身體的明暗照數位化身的畫法：整片先塗暗面色，亮面是輪廓在背光那一側往內收的形狀。光固定在左上，臉朝哪邊，亮面就往哪邊移；手是暗面色，從身體後面伸出來 */
+        c.fillStyle = css(B.color); c.fill(path); c.clip(path);
+        const dx0 = cos(1.02) - 1.65 * sin(yaw), dy0 = sin(1.02) - .85 * sin(pitch), len = Math.hypot(dx0, dy0) || 1, dx = dx0 / len, dy = dy0 / len, band = cl(.31 * len, 0, .54); let left = 1e9, right = -1e9;
+        for (let i = 0; i < n; i++) { const u = dy * (P[i * 2] - cx) - dx * (P[i * 2 + 1] - cy); left = min(left, u); right = max(right, u); }
+        const mid = (left + right) / 2, hw = (right - left) / 2 || 1; c.beginPath();
+        for (let i = 0; i < n; i++) { const x = P[i * 2] - cx, y = P[i * 2 + 1] - cy, u = dy * x - dx * y, w = dx * x + dy * y, k = 1 - band + band * Math.pow(cl((u - mid) / hw), 4), z = w > 0 ? w * k : w; c.lineTo(cx + dy * u + dx * z, cy - dx * u + dy * z); }
+        c.closePath(); c.fillStyle = css(B.lit); c.fill(); c.restore(); c.save(); }
       c.globalAlpha = 1; c.globalCompositeOperation = 'destination-out';
-      if (B.mode === 'flat') { /* 平塗的身體：手只留在輪廓外面 */ c.translate(cx, cy); c.scale(.988, .988); c.translate(-cx, -cy); c.fill(path); }
+      if (B.lit) {} else if (B.mode === 'flat') { /* 平塗的身體：手只留在輪廓外面 */ c.translate(cx, cy); c.scale(.988, .988); c.translate(-cx, -cy); c.fill(path); }
       else if (B.mode === 'grain') { grain = grain || noise(); c.fillStyle = grain; c.fillRect(cx - far * 2.2, cy - far * 2.2, far * 4.4, far * 4.4); }
       c.restore();
     }

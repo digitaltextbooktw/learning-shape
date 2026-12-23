@@ -185,7 +185,7 @@ const Turn = (() => {
           for (const [q, zz] of RING) for (const sg of [1, -1]) { const X = ax * q + Hd[2] * zz * T * sg, Y = ay * q + Hd[5] * zz * T * sg, d = (X * ax + Y * ay) / l; if (d > bd) { bd = d; bx = X; by = Y; } }
           poly[i * 2] = ox0 + bx * sx; poly[i * 2 + 1] = oy0 - by * sy; });
         const ex = eye.ex - eye.c[0], ey = eye.ey - eye.c[1], ez = eye.T * .7 * bodyK, bx = ox0 + ex * sx, by = oy0 - ey * sy;
-        Face.place(bx, by, Math.min(ws.x * eye.w * 1.55, Math.min(W, H) * .24), { poly, color: col2, mode: 'flat', ox: (Hd[0] * ex + Hd[1] * ey + Hd[2] * ez - ex) * sx, oy: -(Hd[3] * ex + Hd[4] * ey + Hd[5] * ez - ey) * sy, rollK: 1 }); }
+        Face.place(bx, by, Math.min(ws.x * eye.w * 1.55, Math.min(W, H) * .24), { poly, color: col2, lit: col, mode: 'flat', ox: (Hd[0] * ex + Hd[1] * ey + Hd[2] * ez - ex) * sx, oy: -(Hd[3] * ex + Hd[4] * ey + Hd[5] * ez - ey) * sy, rollK: 1 }); }
     },
   };
 })();
