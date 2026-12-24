@@ -13,7 +13,6 @@ const Turn = (() => {
   const cut = (d, x, y, z, n, h) => { const p = x * n[0] + y * n[1] + z * n[2] - h, k = .06, q = Math.max(k - Math.abs(d - p), 0) / k; return Math.max(d, p) + q * q * k * .25; };
   /* 四個造型：都是結實的一團，沒有細長凸出的部分；稜角來自削平的面和方塊的角，另一側保持圓潤 */
   const OBJ = [
-    /* 圓球長出方角 */ (x, y, z) => { let d = smin(ball(x, y, z, [-.08, -.08, 0], .58), rbox(x, y, z, [.2, .2, .05], .6, [.44, .42, .4], .07), .2); d = cut(d, x, y, z, unit(.35, -.85, .4), .5); return cut(d, x, y, z, unit(-.8, .3, .5), .54); },
     /* 方塊鼓一邊 */ (x, y, z) => { let d = smin(rbox(x, y, z, [0, -.05, 0], .25, [.54, .46, .44], .1), ball(x, y, z, [.12, .18, .06], .5), .24); d = cut(d, x, y, z, unit(.6, .2, -.77), .5); return cut(d, x, y, z, unit(-.55, .7, .45), .6); },
     /* 楔形 */ (x, y, z) => { let d = rbox(x, y, z, [0, 0, 0], .2, [.62, .56, .5], .12); d = cut(d, x, y, z, unit(.75, .6, .2), .32); d = cut(d, x, y, z, unit(-.6, .5, -.6), .44); return cut(d, x, y, z, unit(-.2, -.6, .78), .48); },
     /* 兩塊方塊交疊 */ (x, y, z) => { let d = smin(rbox(x, y, z, [-.1, -.08, 0], .3, [.46, .46, .42], .08), rbox(x, y, z, [.16, .14, .06], 1.3, [.4, .36, .4], .08), .16); return cut(d, x, y, z, unit(.2, -.9, -.4), .5); },
