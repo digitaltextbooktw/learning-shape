@@ -35,18 +35,21 @@ function show(name) {
 tabs.forEach((b, i) => { b.onclick = () => show(b.dataset.tab); b.onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = tabs[(i + d + 3) % 3]; n.focus(); show(n.dataset.tab); } }; });
 $('#again').onclick = () => { if (!now) return; Face.hide(); Scenes[now].reset(); };
 document.querySelectorAll('[data-act=ok]').forEach((b) => { b.onclick = () => Scenes[now].confirm(); });
-let lastView = '';
-const refit = () => { const v = view(); if (v.join() === lastView) return; lastView = v.join(); if (!now) { placeBrand(true); return; } Scenes[now].resize(...v); movePill(true); };
+/* 改畫布大小會把畫面清成黑色。所以改大小只在每一格的開頭做，同一格緊接著重畫，黑色那一格就不會被看到 */
+let lastView = '', fitDue = false, lowerDue = false;
+const refit = () => { fitDue = true; };
+const fitNow = () => { const v = view(); if (v.join() === lastView) return; lastView = v.join(); if (!now) { placeBrand(true); return; } Scenes[now].resize(...v); movePill(true); };
 addEventListener('resize', refit); if (window.visualViewport) visualViewport.addEventListener('resize', refit); if (window.ResizeObserver) new ResizeObserver(refit).observe($('main'));
 
 const stats = { ms: [] };
 function loop(ts) {
   const raw = (ts - prev) / 1000; prev = ts; const dt = clamp(raw, .001, .04); clock += dt;
+  if (fitDue) { fitDue = false; fitNow(); } if (lowerDue) { lowerDue = false; if (now) Scenes[now].lowerQuality(); }
   const t0 = performance.now(); if (now) Scenes[now].frame(dt, clock); if (leaving) { if (clock > leaveAt) leaving = null; }
   Face.frame(dt); pillX.step(dt); pillW.step(dt); pill.style.transform = `translateX(${pillX.x}px)`; pill.style.width = pillW.x + 'px';
   stats.ms.push(performance.now() - t0); if (stats.ms.length > 240) stats.ms.shift();
   /* 裝置跟不上時自動降低繪圖解析度，維持順暢 */
-  if (raw > .024 && raw < .2) slow++; else slow = Math.max(0, slow - .5); if (slow > 40) { slow = 0; if (now) Scenes[now].lowerQuality(); }
+  if (raw > .024 && raw < .2) slow++; else slow = Math.max(0, slow - .5); if (slow > 40) { slow = 0; lowerDue = true; }
   requestAnimationFrame(loop);
 }
 if (Scenes[location.hash.slice(1)]) show(location.hash.slice(1)); else home(true);
